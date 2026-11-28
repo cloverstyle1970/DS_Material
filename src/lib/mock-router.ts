@@ -1544,6 +1544,7 @@ async function routePATCH(path: string, body: AnyBody): Promise<unknown> {
       const firstName = first ? (first.materialName?.trim() || first.materialId || "자재") : "";
       const summary = !firstName ? "" : items.length === 1 ? firstName : `${firstName} 외 ${items.length - 1}건`;
       const sitePart = ((existing as { site_name?: string | null })?.site_name ?? null) ? `${(existing as { site_name: string }).site_name} · ` : "";
+      const requesterName = (existing as { requester_name?: string | null })?.requester_name ?? "";
       // 신청자에게 승인 알림
       if (requesterId && requesterId !== Number(processorId)) {
         await insertNotification({
@@ -1556,6 +1557,7 @@ async function routePATCH(path: string, body: AnyBody): Promise<unknown> {
           refId:   numId,
         });
         sendKakao("MET_MAT_APPROVED_REQUESTER", requesterId, {
+          "#{신청자명}": requesterName,
           "#{승인자명}": processorName ?? "",
           "#{현장명}":  (existing as { site_name?: string | null })?.site_name ?? "",
           "#{자재요약}": summary,
@@ -1568,7 +1570,8 @@ async function routePATCH(path: string, body: AnyBody): Promise<unknown> {
       const siteNameForKakao = (existing as { site_name?: string | null })?.site_name ?? "";
       await Promise.all(managerIds.map(uid => {
         sendKakao("MET_MAT_APPROVED_MANAGER", uid, {
-          "#{신청자명}": (existing as { requester_name?: string | null })?.requester_name ?? "",
+          "#{신청자명}": requesterName,
+          "#{승인자명}": processorName ?? "",
           "#{현장명}":  siteNameForKakao,
           "#{자재요약}": summary,
           "#{신청번호}": String(numId),
@@ -1589,7 +1592,7 @@ async function routePATCH(path: string, body: AnyBody): Promise<unknown> {
     // ── 무상신청 반려 ──────────────────────────────────────────────
     if (action === "반려") {
       const { data: existing } = await supabase.from("material_requests")
-        .select("requester_id, site_name, items").eq("id", numId).maybeSingle();
+        .select("requester_id, requester_name, site_name, items").eq("id", numId).maybeSingle();
       // approver_id/approver_name 은 신청 시점에 지정된 값 보존.
       // 실제 반려 처리자는 processor_* 에 기록.
       const { data, error } = await supabase.from("material_requests")
@@ -1619,6 +1622,7 @@ async function routePATCH(path: string, body: AnyBody): Promise<unknown> {
           refId:   numId,
         });
         sendKakao("MET_MAT_REJECTED", requesterId, {
+          "#{신청자명}": (existing as { requester_name?: string | null })?.requester_name ?? "",
           "#{승인자명}": processorName ?? "",
           "#{현장명}":  (existing as { site_name?: string | null })?.site_name ?? "",
           "#{자재요약}": summary,
