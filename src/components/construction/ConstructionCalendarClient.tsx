@@ -522,19 +522,19 @@ function CalendarContent() {
                     const borderCls = isPaid
                       ? "border-red-500 dark:border-red-400"
                       : isHoliday
-                        ? "border-green-300 dark:border-green-400"
+                        ? "border-red-500 dark:border-red-400"
                         : isTk
                           ? "border-blue-500 dark:border-blue-400"     // TK 현장: 파란색
                           : hasTbm
                             ? "border-blue-500 dark:border-white"      // TBM 작성됨
                             : "border-black dark:border-white";        // TBM 미작성
-                    const baseTextCls = isPaid
+                    const baseTextCls = isPaid || isHoliday
                       ? "text-red-600 dark:text-red-400"
                       : "text-gray-900 dark:text-gray-100";
-                    const titleTextCls = isPaid
+                    const titleTextCls = isPaid || isHoliday
                       ? "text-red-600 dark:text-red-400"
                       : isTk ? "text-blue-600 dark:text-blue-400" : "";
-                    const subTextCls = isPaid
+                    const subTextCls = isPaid || isHoliday
                       ? "text-red-600 dark:text-red-400"
                       : "text-gray-700 dark:text-white";
                     return (
@@ -687,7 +687,7 @@ function CalendarContent() {
               </div>
               <div className="pt-4 border-t border-gray-100 dark:border-gray-700 flex justify-between items-center">
                 <div className="flex items-center gap-3">
-                  <button type="button" onClick={() => setSiteName("공사휴무")} className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded hover:bg-green-700 transition-colors">
+                  <button type="button" onClick={() => setSiteName("공사휴무")} className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded hover:bg-red-700 transition-colors">
                     공사휴무
                   </button>
                   <label className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border-2 cursor-pointer transition-colors ${
