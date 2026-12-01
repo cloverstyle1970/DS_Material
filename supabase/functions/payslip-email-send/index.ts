@@ -1,11 +1,11 @@
 // Supabase Edge Function: payslip-email-send
 // POST body { to, emp_name, year, month, pdfBase64, filename }
-//   - Gmail SMTP 로 PDF 첨부 급여명세서 발송
-//   - 환경변수: GMAIL_USER (발신 Gmail 주소), GMAIL_APP_PASSWORD (앱 비밀번호)
-//     ※ Gmail 앱 비밀번호: Google 계정 → 보안 → 2단계 인증 활성화 후 → 앱 비밀번호 생성
+//   - Hanmail SMTP 로 PDF 첨부 급여명세서 발송
+//   - 환경변수: HANMAIL_USER (발신 Hanmail 주소), HANMAIL_PASSWORD (Hanmail 비밀번호)
+//     ※ Hanmail 사전 설정: 카카오메일(hanmail.net) → 메일설정 → POP3/SMTP → SMTP 사용 활성화
 //
 // 배포: supabase functions deploy payslip-email-send
-// 환경변수 설정: supabase secrets set GMAIL_USER=xxx GMAIL_APP_PASSWORD=xxx
+// 환경변수 설정: supabase secrets set HANMAIL_USER=xxx HANMAIL_PASSWORD=xxx
 
 import nodemailer from "npm:nodemailer@6";
 import { Buffer } from "node:buffer";
@@ -29,12 +29,12 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST")    return json({ error: "method not allowed" }, { status: 405 });
 
   // @ts-expect-error Deno
-  const GMAIL_USER     = (Deno.env.get("GMAIL_USER")         ?? "").trim();
+  const HANMAIL_USER = (Deno.env.get("HANMAIL_USER")     ?? "").trim();
   // @ts-expect-error Deno
-  const GMAIL_APP_PASS = (Deno.env.get("GMAIL_APP_PASSWORD") ?? "").trim();
+  const HANMAIL_PASS = (Deno.env.get("HANMAIL_PASSWORD") ?? "").trim();
 
-  if (!GMAIL_USER || !GMAIL_APP_PASS) {
-    return json({ error: "GMAIL_USER / GMAIL_APP_PASSWORD 환경변수 미설정" }, { status: 500 });
+  if (!HANMAIL_USER || !HANMAIL_PASS) {
+    return json({ error: "HANMAIL_USER / HANMAIL_PASSWORD 환경변수 미설정" }, { status: 500 });
   }
 
   let body: {
@@ -59,15 +59,15 @@ Deno.serve(async (req: Request) => {
   const pdfBuffer = Buffer.from(pdfBase64, "base64");
 
   const transporter = nodemailer.createTransport({
-    host:   "smtp.gmail.com",
-    port:   587,
-    secure: false,
-    auth:   { user: GMAIL_USER, pass: GMAIL_APP_PASS },
+    host:   "smtp.daum.net",
+    port:   465,
+    secure: true,
+    auth:   { user: HANMAIL_USER, pass: HANMAIL_PASS },
   });
 
   try {
     await transporter.sendMail({
-      from:    `"대솔이엘" <${GMAIL_USER}>`,
+      from:    `"대솔이엘" <${HANMAIL_USER}>`,
       to,
       subject: `[대솔이엘] ${year}년 ${String(month).padStart(2, "0")}월 급여명세서`,
       html: `
