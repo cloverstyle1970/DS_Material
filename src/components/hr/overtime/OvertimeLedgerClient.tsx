@@ -341,6 +341,8 @@ const bdr = "1px solid #444";
 
 // 상태 탭 타입
 type StatusFilter = "all" | "draft" | "pending" | "approved" | "rejected";
+type SortKey = "report_no" | "site_name" | "start_at" | "work_hours" | "overtime_hours" | "approval_status" | "author";
+type SortDir = "asc" | "desc";
 
 export default function OvertimeLedgerClient() {
   const { user } = useAuth();
@@ -355,6 +357,8 @@ export default function OvertimeLedgerClient() {
 
   // ── 필터 ──
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [sortKey, setSortKey] = useState<SortKey>("start_at");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
   const pendingAutoFiltered = useRef(false);
   const [dateFrom, setDateFrom] = useState(() => {
     const d = new Date();
@@ -462,6 +466,11 @@ export default function OvertimeLedgerClient() {
   const f = form;
   const sf = (p: Partial<FormState>) => setForm(prev => ({ ...prev, ...p }));
 
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortDir(d => d === "asc" ? "desc" : "asc");
+    else { setSortKey(key); setSortDir("asc"); }
+  }
+
   const startDT = buildDT(f.s_yr, f.s_mo, f.s_dy, f.s_hr, f.s_mi);
   const endDT = buildDT(f.e_yr, f.e_mo, f.e_dy, f.e_hr, f.e_mi);
   const effectiveIsHoliday = f.is_holiday;
@@ -547,6 +556,27 @@ export default function OvertimeLedgerClient() {
       return true;
     });
   }, [reports, appliedFrom, appliedTo, statusFilter, listQuery, accounts, siteKeywordMap]);
+
+  const sortedFiltered = useMemo(() => {
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "report_no": cmp = a.report_no.localeCompare(b.report_no); break;
+        case "site_name": cmp = a.site_name.localeCompare(b.site_name, "ko"); break;
+        case "start_at": cmp = new Date(a.start_at).getTime() - new Date(b.start_at).getTime(); break;
+        case "work_hours": cmp = (a.work_hours ?? 0) - (b.work_hours ?? 0); break;
+        case "overtime_hours": cmp = (a.overtime_hours ?? 0) - (b.overtime_hours ?? 0); break;
+        case "approval_status": cmp = a.approval_status.localeCompare(b.approval_status); break;
+        case "author": {
+          const na = accounts.find(acc => acc.id === a.author_id)?.username ?? "";
+          const nb = accounts.find(acc => acc.id === b.author_id)?.username ?? "";
+          cmp = na.localeCompare(nb, "ko");
+          break;
+        }
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [filtered, sortKey, sortDir, accounts]);
 
   // 상태별 건수
   const statusCounts = useMemo(() => {
@@ -1434,7 +1464,7 @@ export default function OvertimeLedgerClient() {
               ) : isMobile ? (
                 <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
                   <div className="divide-y divide-gray-100 dark:divide-gray-700">
-                    {filtered.map(r => {
+                    {sortedFiltered.map(r => {
                       const author = accounts.find(a => a.id === r.author_id);
                       const s = new Date(r.start_at);
                       const e = new Date(r.end_at);
@@ -1496,19 +1526,40 @@ export default function OvertimeLedgerClient() {
                   <table className="w-full text-xs min-w-[600px]">
                     <thead className="bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 uppercase text-[11px]">
                       <tr>
-                        <th className="px-3 py-2 text-left">보고서번호</th>
-                        <th className="px-3 py-2 text-left">현장명</th>
-                        <th className="px-3 py-2 text-left">작업일시</th>
+                        {(["report_no", "site_name", "start_at"] as const).map((col, i) => {
+                          const labels = ["보고서번호", "현장명", "작업일시"];
+                          return (
+                            <th key={col} onClick={() => toggleSort(col)}
+                              className="px-3 py-2 text-left cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-600 whitespace-nowrap">
+                              {labels[i]}{sortKey === col ? (sortDir === "asc" ? " ▲" : " ▼") : " ⇅"}
+                            </th>
+                          );
+                        })}
                         <th className="px-3 py-2 text-center">휴일</th>
-                        <th className="px-3 py-2 text-center">근무H</th>
-                        <th className="px-3 py-2 text-center">잔업H</th>
-                        <th className="px-3 py-2 text-left">상태</th>
-                        {showAuthorCol && <th className="px-3 py-2 text-left">작성자</th>}
+                        {(["work_hours", "overtime_hours"] as const).map((col, i) => {
+                          const labels = ["근무H", "잔업H"];
+                          return (
+                            <th key={col} onClick={() => toggleSort(col)}
+                              className="px-3 py-2 text-center cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-600 whitespace-nowrap">
+                              {labels[i]}{sortKey === col ? (sortDir === "asc" ? " ▲" : " ▼") : " ⇅"}
+                            </th>
+                          );
+                        })}
+                        <th onClick={() => toggleSort("approval_status")}
+                          className="px-3 py-2 text-left cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-600 whitespace-nowrap">
+                          상태{sortKey === "approval_status" ? (sortDir === "asc" ? " ▲" : " ▼") : " ⇅"}
+                        </th>
+                        {showAuthorCol && (
+                          <th onClick={() => toggleSort("author")}
+                            className="px-3 py-2 text-left cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-600 whitespace-nowrap">
+                            작성자{sortKey === "author" ? (sortDir === "asc" ? " ▲" : " ▼") : " ⇅"}
+                          </th>
+                        )}
                         <th className="px-3 py-2 text-center">작업</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                      {filtered.map(r => {
+                      {sortedFiltered.map(r => {
                         const s = new Date(r.start_at);
                         const e = new Date(r.end_at);
                         const author = accounts.find(a => a.id === r.author_id);
