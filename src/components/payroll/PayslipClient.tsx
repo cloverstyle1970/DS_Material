@@ -396,10 +396,31 @@ export default function PayslipClient() {
           const pdfBase64 = pdf.output("datauristring").split(",")[1];
           const filename = `${p.emp_name}_${year}년 ${String(month).padStart(2, "0")}월_급여명세서.pdf`;
 
-          // Edge Function 호출
-          const { error: fnErr } = await supabase.functions.invoke("payslip-email-send", {
-            body: { to: email, emp_name: p.emp_name, year, month, pdfBase64, filename },
-          });
+          // Edge Function 호출 — 별도 Supabase 프로젝트(DS Priject)에 배포된 payslip-email-send
+          const fnUrl = process.env.NEXT_PUBLIC_PAYSLIP_FN_URL ?? "";
+          const fnKey = process.env.NEXT_PUBLIC_PAYSLIP_FN_ANON_KEY ?? "";
+          let fnErr: { message: string } | null = null;
+          if (!fnUrl || !fnKey) {
+            fnErr = { message: "NEXT_PUBLIC_PAYSLIP_FN_URL / NEXT_PUBLIC_PAYSLIP_FN_ANON_KEY 미설정" };
+          } else {
+            try {
+              const resp = await fetch(fnUrl, {
+                method: "POST",
+                headers: {
+                  "Content-Type":  "application/json",
+                  "Authorization": `Bearer ${fnKey}`,
+                  "apikey":        fnKey,
+                },
+                body: JSON.stringify({ to: email, emp_name: p.emp_name, year, month, pdfBase64, filename }),
+              });
+              if (!resp.ok) {
+                const text = await resp.text().catch(() => "");
+                fnErr = { message: text || `HTTP ${resp.status}` };
+              }
+            } catch (e) {
+              fnErr = { message: e instanceof Error ? e.message : String(e) };
+            }
+          }
 
           const status = fnErr ? "failed" : "sent";
           const sentAt = fnErr ? null : new Date().toISOString();
