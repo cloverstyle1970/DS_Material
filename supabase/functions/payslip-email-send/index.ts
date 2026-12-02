@@ -37,6 +37,9 @@ Deno.serve(async (req: Request) => {
     return json({ error: "HANMAIL_USER / HANMAIL_PASSWORD 환경변수 미설정" }, { status: 500 });
   }
 
+  // From 주소: 아이디만 설정된 경우(@ 없음) @hanmail.net 자동 부착
+  const FROM_ADDR = HANMAIL_USER.includes("@") ? HANMAIL_USER : `${HANMAIL_USER}@hanmail.net`;
+
   let body: {
     to: string;
     emp_name: string;
@@ -67,7 +70,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     await transporter.sendMail({
-      from:    `"대솔이엘" <${HANMAIL_USER}>`,
+      from:    `"대솔이엘" <${FROM_ADDR}>`,
       to,
       subject: `[대솔이엘] ${year}년 ${String(month).padStart(2, "0")}월 급여명세서`,
       html: `

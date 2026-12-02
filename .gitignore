@@ -71,5 +71,13 @@ DS_Material/
 # Supabase CLI 임시 디렉토리
 /supabase/.temp/
 
+# DB 비밀번호 하드코딩된 로컬 디버그/운영 스크립트
+/scripts/run-migration-*.mjs
+/scripts/check-*.mjs
+/scripts/test-*.mjs
+/scripts/wait-*.mjs
+/scripts/reset-*.mjs
+/scripts/fix-*.mjs
+
 # 외장하드 동기화용 Claude 대화·메모리 백업 (save.ps1 / restore.ps1)
 /.claude-backup/

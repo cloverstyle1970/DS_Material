@@ -44,6 +44,7 @@ interface RegisteredPayslip {
   remark: string | null;
   email_status: string | null;
   email_sent_at: string | null;
+  pdf_storage_path: string | null;
   items: PayslipItemRow[];
 }
 
@@ -108,6 +109,7 @@ export default function PayslipClient() {
     errors: string[];
   } | null>(null);
   const [emailAccountMap, setEmailAccountMap] = useState<Map<number, string | null>>(new Map());
+  const [scheduleProgress, setScheduleProgress] = useState<{ current: number; total: number; current_name: string } | null>(null);
 
   const admin = user ? isAdmin(user) : false;
   const canRead   = !!user && (admin || hasMenuPermission(user, MENU_HREF, "read"));
@@ -146,13 +148,17 @@ export default function PayslipClient() {
     setPeriodId(periodRes.data.id);
     setEmailScheduledAt(
       periodRes.data.email_scheduled_at
-        ? new Date(periodRes.data.email_scheduled_at).toISOString().slice(0, 16)
+        ? (() => {
+            const d = new Date(periodRes.data.email_scheduled_at);
+            const p = (n: number) => String(n).padStart(2, "0");
+            return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+          })()
         : ""
     );
 
     const psRes = await supabase
       .from("payslips")
-      .select("id, period_id, account_id, slip_no, emp_name, dept, rank, birth_yymmdd, company_name, gross, deduction, net, calc_info, remark, email_status, email_sent_at")
+      .select("id, period_id, account_id, slip_no, emp_name, dept, rank, birth_yymmdd, company_name, gross, deduction, net, calc_info, remark, email_status, email_sent_at, pdf_storage_path")
       .eq("period_id", periodRes.data.id)
       .order("emp_name");
 
@@ -345,10 +351,98 @@ export default function PayslipClient() {
 
   async function handleSaveEmailSchedule() {
     if (!periodId) return;
+
+    const normalized = emailScheduledAt.trim().replace(" ", "T");
+    const parsed = normalized ? new Date(normalized) : null;
+    if (normalized && (!parsed || isNaN(parsed.getTime()))) {
+      alert("올바른 형식으로 입력해 주세요.\n일자: YYYY-MM-DD (예: 2026-12-05)\n시간: HH:MM (예: 09:00)");
+      return;
+    }
+
     setEmailScheduleSaving(true);
-    const val = emailScheduledAt ? new Date(emailScheduledAt).toISOString() : null;
-    await supabase.from("payroll_periods").update({ email_scheduled_at: val }).eq("id", periodId);
-    setEmailScheduleSaving(false);
+
+    // 예약 취소 (입력값 비움)
+    if (!parsed) {
+      await supabase.from("payroll_periods").update({ email_scheduled_at: null }).eq("id", periodId);
+      setEmailScheduleSaving(false);
+      return;
+    }
+
+    // 이메일 주소 조회
+    const ids = registered.filter(p => p.account_id).map(p => p.account_id as number);
+    const emailMap = new Map<number, string | null>();
+    if (ids.length > 0) {
+      const { data } = await supabase.from("accounts").select("id, email").in("id", ids);
+      (data ?? []).forEach(r => emailMap.set(r.id as number, r.email as string | null));
+    }
+
+    const toUpload = registered.filter(p => p.account_id && emailMap.get(p.account_id!) && p.email_status !== "sent");
+    if (toUpload.length === 0) {
+      alert("발송할 대상이 없습니다.\n(이메일 미등록 또는 이미 발송 완료된 사원)");
+      setEmailScheduleSaving(false);
+      return;
+    }
+
+    const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+      import("html2canvas-pro"),
+      import("jspdf"),
+    ]);
+
+    const container = document.createElement("div");
+    container.style.cssText = "position:fixed;left:-99999px;top:0;width:98mm;background:white;z-index:-1;";
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const errors: string[] = [];
+
+    try {
+      for (let i = 0; i < toUpload.length; i++) {
+        const p = toUpload[i];
+        setScheduleProgress({ current: i + 1, total: toUpload.length, current_name: p.emp_name });
+
+        try {
+          flushSync(() => {
+            root.render(<PayslipCard payslip={p} year={year} month={month} payDate={payDate} no={registered.findIndex(r => r.id === p.id) + 1} />);
+          });
+          await new Promise(r => setTimeout(r, 150));
+          if (document.fonts?.ready) await document.fonts.ready;
+
+          const canvas = await html2canvas(container, { scale: 3, backgroundColor: "#ffffff", useCORS: true, logging: false });
+          const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+          const cardW = 98, cardH = (canvas.height * cardW) / canvas.width;
+          pdf.addImage(canvas.toDataURL("image/png"), "PNG", (297 - cardW) / 2, Math.max(10.5, (210 - cardH) / 2), cardW, cardH);
+
+          const pdfBlob = pdf.output("blob");
+          const storagePath = `${periodId}/${p.id}.pdf`;
+
+          const upRes = await supabase.storage.from("payslip-pdfs").upload(storagePath, pdfBlob, { contentType: "application/pdf", upsert: true });
+          if (upRes.error) throw new Error(`Storage 업로드: ${upRes.error.message}`);
+          const signRes = await supabase.storage.from("payslip-pdfs").createSignedUrl(storagePath, 60 * 24 * 60 * 60); // 60일
+          if (signRes.error) throw new Error(`Signed URL 생성: ${signRes.error.message}`);
+          if (!signRes.data?.signedUrl) throw new Error("Signed URL 반환 없음");
+          const dbRes = await supabase.from("payslips").update({ pdf_storage_path: storagePath, pdf_signed_url: signRes.data.signedUrl }).eq("id", p.id);
+          if (dbRes.error) throw new Error(`DB 업데이트: ${dbRes.error.message}`);
+          setRegistered(prev => prev.map(r => r.id === p.id ? { ...r, pdf_storage_path: storagePath } : r));
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          errors.push(`${p.emp_name}: ${msg}`);
+          console.error(`[payslip-schedule] 실패 (${p.emp_name}):`, e);
+        }
+      }
+
+      await supabase.from("payroll_periods").update({ email_scheduled_at: parsed.toISOString() }).eq("id", periodId);
+
+      const successCount = toUpload.length - errors.length;
+      if (errors.length > 0) {
+        alert(`PDF 준비: ${successCount}명 완료, ${errors.length}명 실패 (${errors.join(", ")})\n\n${emailScheduledAt}에 ${successCount}명에게 자동 발송됩니다.`);
+      } else {
+        alert(`${successCount}명의 PDF 준비 완료.\n${emailScheduledAt}에 자동 발송됩니다.`);
+      }
+    } finally {
+      root.unmount();
+      document.body.removeChild(container);
+      setScheduleProgress(null);
+      setEmailScheduleSaving(false);
+    }
   }
 
   async function handleEmailSend() {
@@ -396,30 +490,26 @@ export default function PayslipClient() {
           const pdfBase64 = pdf.output("datauristring").split(",")[1];
           const filename = `${p.emp_name}_${year}년 ${String(month).padStart(2, "0")}월_급여명세서.pdf`;
 
-          // Edge Function 호출 — 별도 Supabase 프로젝트(DS Priject)에 배포된 payslip-email-send
-          const fnUrl = process.env.NEXT_PUBLIC_PAYSLIP_FN_URL ?? "";
-          const fnKey = process.env.NEXT_PUBLIC_PAYSLIP_FN_ANON_KEY ?? "";
+          // Edge Function 호출 — DS Priject(pjfdaextfwlakusziovo)의 payslip-email-send
+          // (verify_jwt=false 로 배포되어 Bearer 불필요)
           let fnErr: { message: string } | null = null;
-          if (!fnUrl || !fnKey) {
-            fnErr = { message: "NEXT_PUBLIC_PAYSLIP_FN_URL / NEXT_PUBLIC_PAYSLIP_FN_ANON_KEY 미설정" };
-          } else {
-            try {
-              const resp = await fetch(fnUrl, {
-                method: "POST",
-                headers: {
-                  "Content-Type":  "application/json",
-                  "Authorization": `Bearer ${fnKey}`,
-                  "apikey":        fnKey,
-                },
-                body: JSON.stringify({ to: email, emp_name: p.emp_name, year, month, pdfBase64, filename }),
-              });
-              if (!resp.ok) {
-                const text = await resp.text().catch(() => "");
+          try {
+            const resp = await fetch("https://pjfdaextfwlakusziovo.supabase.co/functions/v1/payslip-email-send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ to: email, emp_name: p.emp_name, year, month, pdfBase64, filename }),
+            });
+            if (!resp.ok) {
+              const text = await resp.text().catch(() => "");
+              try {
+                const parsed = JSON.parse(text);
+                fnErr = { message: parsed.error ?? text ?? `HTTP ${resp.status}` };
+              } catch {
                 fnErr = { message: text || `HTTP ${resp.status}` };
               }
-            } catch (e) {
-              fnErr = { message: e instanceof Error ? e.message : String(e) };
             }
+          } catch (e) {
+            fnErr = { message: e instanceof Error ? e.message : String(e) };
           }
 
           const status = fnErr ? "failed" : "sent";
@@ -965,25 +1055,78 @@ export default function PayslipClient() {
             <div className="p-5 overflow-y-auto flex-1 space-y-4">
               {/* 예약 발송 설정 */}
               <div className="flex items-end gap-3 flex-wrap p-3 rounded-lg bg-gray-50 dark:bg-gray-900">
-                <div className="flex-1 min-w-[200px]">
+                <div>
                   <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
                     예약 발송 일시 <span className="text-gray-400 font-normal">(비워두면 예약 없음)</span>
                   </label>
-                  <input
-                    type="datetime-local"
-                    value={emailScheduledAt}
-                    onChange={e => setEmailScheduledAt(e.target.value)}
-                    className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100"
-                  />
+                  {(() => {
+                    const [datePart = "", timePart = ""] = emailScheduledAt.split("T");
+                    const [yyyy = "", mm = "", dd = ""] = datePart.split("-");
+                    function updateSchedule(ny: string, nm: string, nd: string, nt: string) {
+                      const d = ny && nm && nd ? `${ny}-${nm}-${nd}` : "";
+                      setEmailScheduledAt(d ? `${d}T${nt}` : "");
+                    }
+                    return (
+                      <div className="flex items-center gap-1">
+                        <input type="text" value={yyyy}
+                          onChange={e => updateSchedule(e.target.value, mm, dd, timePart)}
+                          placeholder="YYYY" maxLength={4}
+                          className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-16 text-center"
+                        />
+                        <span className="text-gray-400 text-sm">-</span>
+                        <input type="text" value={mm}
+                          onChange={e => updateSchedule(yyyy, e.target.value, dd, timePart)}
+                          placeholder="MM" maxLength={2}
+                          className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-12 text-center"
+                        />
+                        <span className="text-gray-400 text-sm">-</span>
+                        <input type="text" value={dd}
+                          onChange={e => updateSchedule(yyyy, mm, e.target.value, timePart)}
+                          placeholder="DD" maxLength={2}
+                          className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-12 text-center"
+                        />
+                        {(() => {
+                          const [hh = "", min = ""] = timePart.split(":");
+                          function updateTime(nh: string, nm: string) {
+                            if (datePart) setEmailScheduledAt(`${datePart}T${nh}:${nm}`);
+                          }
+                          return (
+                            <>
+                              <input type="text" value={hh}
+                                onChange={e => updateTime(e.target.value, min)}
+                                placeholder="HH" maxLength={2}
+                                disabled={!datePart}
+                                className="ml-1 px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-12 text-center disabled:opacity-40"
+                              />
+                              <span className="text-gray-400 text-sm">:</span>
+                              <input type="text" value={min}
+                                onChange={e => updateTime(hh, e.target.value)}
+                                placeholder="MM" maxLength={2}
+                                disabled={!datePart}
+                                className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-12 text-center disabled:opacity-40"
+                              />
+                            </>
+                          );
+                        })()}
+                      </div>
+                    );
+                  })()}
                 </div>
-                <button
-                  type="button"
-                  onClick={handleSaveEmailSchedule}
-                  disabled={emailScheduleSaving || !periodId}
-                  className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"
-                >
-                  {emailScheduleSaving ? "저장 중..." : "예약 저장"}
-                </button>
+                <div className="flex flex-col justify-end gap-1">
+                  <button
+                    type="button"
+                    onClick={handleSaveEmailSchedule}
+                    disabled={emailScheduleSaving || !periodId}
+                    className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"
+                  >
+                    {scheduleProgress
+                      ? `PDF 생성 중 (${scheduleProgress.current}/${scheduleProgress.total})...`
+                      : emailScheduleSaving ? "저장 중..." : "예약 저장"}
+                  </button>
+                  {scheduleProgress && (
+                    <span className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[200px]">{scheduleProgress.current_name}</span>
+                  )}
+                </div>
               </div>
 
               {/* 수신자 목록 */}
