@@ -68,7 +68,8 @@ export default function MyDashboardContent() {
   const [notifTo, setNotifTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
   const [typeFilter, setTypeFilter] = useState("전체");
-  const [keyword, setKeyword] = useState("");
+  const [authorKeyword, setAuthorKeyword] = useState("");
+  const [siteKeyword, setSiteKeyword] = useState("");
   const [notifPage, setNotifPage] = useState(1);
   const NOTIF_PAGE_SIZE = 15;
 
@@ -186,23 +187,25 @@ export default function MyDashboardContent() {
 
   const filteredNotifications = useMemo(() => {
     const categoryTypes = typeFilter !== "전체" ? (NOTIF_CATEGORY_GROUPS[typeFilter] ?? []) : null;
-    const kw = keyword.trim();
+    const ak = authorKeyword.trim();
+    const sk = siteKeyword.trim();
     return notifications.filter(n => {
       const d = n.createdAt.slice(0, 10);
       if (d < notifFrom || d > notifTo) return false;
       if (showUnreadOnly && n.isRead) return false;
       if (categoryTypes && !categoryTypes.includes(n.type)) return false;
-      if (kw && !n.title.includes(kw) && !n.message.includes(kw)) return false;
+      if (ak && !n.title.includes(ak) && !n.message.includes(ak)) return false;
+      if (sk && !n.title.includes(sk) && !n.message.includes(sk)) return false;
       return true;
     });
-  }, [notifications, notifFrom, notifTo, showUnreadOnly, typeFilter, keyword]);
+  }, [notifications, notifFrom, notifTo, showUnreadOnly, typeFilter, authorKeyword, siteKeyword]);
 
   const filteredUnreadCount = filteredNotifications.filter(n => !n.isRead).length;
   const totalNotifPages = Math.max(1, Math.ceil(filteredNotifications.length / NOTIF_PAGE_SIZE));
   const pagedNotifications = filteredNotifications.slice((notifPage - 1) * NOTIF_PAGE_SIZE, notifPage * NOTIF_PAGE_SIZE);
 
   // 필터 변경 시 1페이지로 리셋
-  useEffect(() => { setNotifPage(1); }, [notifFrom, notifTo, showUnreadOnly, typeFilter, keyword]);
+  useEffect(() => { setNotifPage(1); }, [notifFrom, notifTo, showUnreadOnly, typeFilter, authorKeyword, siteKeyword]);
 
   if (!user) {
     return (
@@ -290,27 +293,23 @@ export default function MyDashboardContent() {
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
                 </select>
+                <input
+                  type="text"
+                  value={authorKeyword}
+                  onChange={e => setAuthorKeyword(e.target.value)}
+                  placeholder="작성자"
+                  className="w-20 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400"
+                />
+                <input
+                  type="text"
+                  value={siteKeyword}
+                  onChange={e => setSiteKeyword(e.target.value)}
+                  placeholder="현장명"
+                  className="w-20 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400"
+                />
                 <span className="text-[11px] text-gray-400 ml-auto">
                   {filteredNotifications.length}건
                 </span>
-              </div>
-              {/* 2행: 작성자·현장명 키워드 */}
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={keyword}
-                  onChange={e => setKeyword(e.target.value)}
-                  placeholder="작성자 · 현장명 검색"
-                  className="flex-1 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400"
-                />
-                {keyword && (
-                  <button
-                    onClick={() => setKeyword("")}
-                    className="px-2 py-1 text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-                  >
-                    ✕ 초기화
-                  </button>
-                )}
               </div>
             </div>
 
