@@ -24,7 +24,7 @@ export async function notifyOvertimeApprovalRequest(params: {
   sendKakao("MET_OT_APPROVE_REQ", approverId, {
     "#{작성자명}": authorName,
     "#{현장명}":  siteName,
-    "#{날짜}":    startAt.slice(0, 10),
+    "#{작업일}":  startAt.slice(0, 10),
     "#{문서번호}": reportNo,
   }).catch(e => console.warn("[kakao] overtime approval req failed:", e));
 }
