@@ -9,6 +9,15 @@ import Header from "@/components/layout/Header";
 import PushNotificationToggle from "@/components/me/PushNotificationToggle";
 import type { ConstructionRequest, ConstructionSchedule, NotificationItem } from "@/lib/mock-router";
 
+const NOTIF_CATEGORY_GROUPS: Record<string, string[]> = {
+  "잔업보고서":     ["overtime_approval_request", "overtime_approved", "overtime_rejected"],
+  "년차계":         ["leave_approval_request", "leave_approved", "leave_approved_manager", "leave_rejected"],
+  "견적요청":       ["quote_request", "quote_published"],
+  "무상자재신청":   ["approval_request", "request_status", "material_request"],
+  "자재 출고/입고": ["request_outbound", "request_inbound", "purchase_received"],
+  "공사일정":       ["schedule_created", "schedule_updated", "schedule_cancelled"],
+};
+
 interface TbmRow {
   id: number;
   mode: string;
@@ -57,6 +66,10 @@ export default function MyDashboardContent() {
     return d.toISOString().slice(0, 10);
   });
   const [notifTo, setNotifTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [showUnreadOnly, setShowUnreadOnly] = useState(false);
+  const [typeFilter, setTypeFilter] = useState("전체");
+  const [notifPage, setNotifPage] = useState(1);
+  const NOTIF_PAGE_SIZE = 15;
 
   const refresh = useCallback(async () => {
     if (!user) return;
@@ -141,9 +154,11 @@ export default function MyDashboardContent() {
 
   async function handleReadAll() {
     if (!user) return;
+    const unreadIds = filteredNotifications.filter(n => !n.isRead).map(n => n.id);
+    if (unreadIds.length === 0) return;
     try {
-      await api.post("/api/notifications/read-all", { userId: user.id });
-      setNotifications(prev => prev.map(x => ({ ...x, isRead: true })));
+      await supabase.from("notifications").update({ is_read: true }).in("id", unreadIds);
+      setNotifications(prev => prev.map(x => unreadIds.includes(x.id) ? { ...x, isRead: true } : x));
     } catch (e) {
       alert(getErrorMessage(e));
     }
@@ -169,11 +184,22 @@ export default function MyDashboardContent() {
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
   const filteredNotifications = useMemo(() => {
+    const categoryTypes = typeFilter !== "전체" ? (NOTIF_CATEGORY_GROUPS[typeFilter] ?? []) : null;
     return notifications.filter(n => {
       const d = n.createdAt.slice(0, 10);
-      return d >= notifFrom && d <= notifTo;
+      if (d < notifFrom || d > notifTo) return false;
+      if (showUnreadOnly && n.isRead) return false;
+      if (categoryTypes && !categoryTypes.includes(n.type)) return false;
+      return true;
     });
-  }, [notifications, notifFrom, notifTo]);
+  }, [notifications, notifFrom, notifTo, showUnreadOnly, typeFilter]);
+
+  const filteredUnreadCount = filteredNotifications.filter(n => !n.isRead).length;
+  const totalNotifPages = Math.max(1, Math.ceil(filteredNotifications.length / NOTIF_PAGE_SIZE));
+  const pagedNotifications = filteredNotifications.slice((notifPage - 1) * NOTIF_PAGE_SIZE, notifPage * NOTIF_PAGE_SIZE);
+
+  // 필터 변경 시 1페이지로 리셋
+  useEffect(() => { setNotifPage(1); }, [notifFrom, notifTo, showUnreadOnly, typeFilter]);
 
   if (!user) {
     return (
@@ -205,17 +231,17 @@ export default function MyDashboardContent() {
                   </span>
                 )}
               </h2>
-              {unreadCount > 0 && (
+              {filteredUnreadCount > 0 && (
                 <button
                   onClick={handleReadAll}
                   className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
                 >
-                  모두 읽음 처리
+                  미확인 {filteredUnreadCount}건 일괄 읽음
                 </button>
               )}
             </div>
 
-            {/* 날짜 범위 검색 */}
+            {/* 검색 필터 */}
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <input
                 type="date"
@@ -239,6 +265,26 @@ export default function MyDashboardContent() {
               >
                 최근 2주
               </button>
+              <button
+                onClick={() => setShowUnreadOnly(v => !v)}
+                className={`px-2 py-1 text-xs rounded font-medium transition-colors ${
+                  showUnreadOnly
+                    ? "bg-red-500 text-white"
+                    : "bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300"
+                }`}
+              >
+                미확인만
+              </button>
+              <select
+                value={typeFilter}
+                onChange={e => setTypeFilter(e.target.value)}
+                className="px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100"
+              >
+                <option value="전체">전체 분류</option>
+                {Object.keys(NOTIF_CATEGORY_GROUPS).map(cat => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
               <span className="text-[11px] text-gray-400 ml-auto">
                 {filteredNotifications.length}건
               </span>
@@ -274,32 +320,65 @@ export default function MyDashboardContent() {
             ) : filteredNotifications.length === 0 ? (
               <div className="text-sm text-gray-400 py-4 text-center">해당 기간의 알림이 없습니다.</div>
             ) : (
-              <ul className="divide-y divide-gray-100 dark:divide-gray-700">
-                {filteredNotifications.map(n => (
-                  <li
-                    key={n.id}
-                    onClick={() => handleNotificationClick(n)}
-                    className={`py-2.5 px-2 -mx-2 cursor-pointer rounded transition-colors ${
-                      n.isRead
-                        ? "hover:bg-gray-50 dark:hover:bg-gray-700/40"
-                        : "bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30"
-                    }`}
-                  >
-                    <div className="flex items-start gap-2">
-                      {!n.isRead && <span className="mt-1.5 w-2 h-2 rounded-full bg-red-500 shrink-0" />}
-                      <div className="flex-1 min-w-0">
-                        <div className={`text-sm ${n.isRead ? "font-medium text-gray-700 dark:text-gray-300" : "font-bold text-gray-900 dark:text-white"}`}>
-                          {n.title}
+              <>
+                <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+                  {pagedNotifications.map(n => (
+                    <li
+                      key={n.id}
+                      onClick={() => handleNotificationClick(n)}
+                      className={`py-2.5 px-2 -mx-2 cursor-pointer rounded transition-colors ${
+                        n.isRead
+                          ? "hover:bg-gray-50 dark:hover:bg-gray-700/40"
+                          : "bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2">
+                        {!n.isRead && <span className="mt-1.5 w-2 h-2 rounded-full bg-red-500 shrink-0" />}
+                        <div className="flex-1 min-w-0">
+                          <div className={`text-sm ${n.isRead ? "font-medium text-gray-700 dark:text-gray-300" : "font-bold text-gray-900 dark:text-white"}`}>
+                            {n.title}
+                          </div>
+                          {n.message && (
+                            <div className="text-xs text-gray-600 dark:text-gray-400 mt-0.5 truncate">{n.message}</div>
+                          )}
+                          <div className="text-[10px] text-gray-400 mt-1">{new Date(n.createdAt).toLocaleString("ko-KR")}</div>
                         </div>
-                        {n.message && (
-                          <div className="text-xs text-gray-600 dark:text-gray-400 mt-0.5 truncate">{n.message}</div>
-                        )}
-                        <div className="text-[10px] text-gray-400 mt-1">{new Date(n.createdAt).toLocaleString("ko-KR")}</div>
                       </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                    </li>
+                  ))}
+                </ul>
+                {totalNotifPages > 1 && (
+                  <div className="flex items-center justify-center gap-1 mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
+                    <button
+                      onClick={() => setNotifPage(p => Math.max(1, p - 1))}
+                      disabled={notifPage === 1}
+                      className="px-2.5 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      ‹ 이전
+                    </button>
+                    {Array.from({ length: totalNotifPages }, (_, i) => i + 1).map(p => (
+                      <button
+                        key={p}
+                        onClick={() => setNotifPage(p)}
+                        className={`px-2.5 py-1 text-xs rounded border transition-colors ${
+                          p === notifPage
+                            ? "bg-blue-600 text-white border-blue-600"
+                            : "border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => setNotifPage(p => Math.min(totalNotifPages, p + 1))}
+                      disabled={notifPage === totalNotifPages}
+                      className="px-2.5 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      다음 ›
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </section>
 
