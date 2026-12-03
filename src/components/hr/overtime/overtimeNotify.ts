@@ -37,13 +37,14 @@ export async function notifyOvertimeApproved(params: {
   reportNo: string;
   reportId: number;
   startAt: string;
+  siteName: string;
 }): Promise<void> {
-  const { authorId, authorName, approverName, reportNo, reportId, startAt } = params;
+  const { authorId, authorName, approverName, reportNo, reportId, startAt, siteName } = params;
   await insertNotification({
     userId:  authorId,
     type:    "overtime_approved",
     title:   `잔업보고서 승인 완료 — ${reportNo}`,
-    message: `${approverName}님이 승인하였습니다.`,
+    message: `${authorName} · ${siteName} · ${startAt.slice(0, 10)} — ${approverName}님 승인`,
     link:    LEDGER_HREF,
     refType: "overtime_report",
     refId:   reportId,
@@ -66,14 +67,15 @@ export async function notifyOvertimeRejected(params: {
   reportNo: string;
   reportId: number;
   startAt: string;
+  siteName: string;
   reason: string;
 }): Promise<void> {
-  const { authorId, authorName, approverName, reportNo, reportId, startAt, reason } = params;
+  const { authorId, authorName, approverName, reportNo, reportId, startAt, siteName, reason } = params;
   await insertNotification({
     userId:  authorId,
     type:    "overtime_rejected",
     title:   `잔업보고서 반려 — ${reportNo}`,
-    message: `${approverName}님이 반려하였습니다. 사유: ${reason}`,
+    message: `${authorName} · ${siteName} · ${startAt.slice(0, 10)} — ${approverName}님 반려 (${reason})`,
     link:    LEDGER_HREF,
     refType: "overtime_report",
     refId:   reportId,
