@@ -213,8 +213,14 @@ export default function MyDashboardContent() {
       if (d < notifFrom || d > notifTo) return false;
       if (showUnreadOnly && n.isRead) return false;
       if (categoryTypes && !categoryTypes.includes(n.type)) return false;
-      if (ak && !n.title.includes(ak) && !n.message.includes(ak)) return false;
-      if (sk && !n.title.includes(sk) && !n.message.includes(sk)) return false;
+      if (ak) {
+        const msgAuthor = n.message.split(" · ")[0]?.trim() ?? "";
+        if (!msgAuthor.includes(ak)) return false;
+      }
+      if (sk) {
+        const msgSite = n.message.split(" · ")[1]?.trim() ?? "";
+        if (!msgSite.includes(sk)) return false;
+      }
       return true;
     });
   }, [notifications, notifFrom, notifTo, showUnreadOnly, typeFilter, authorKeyword, siteKeyword]);
