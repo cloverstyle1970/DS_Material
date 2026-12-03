@@ -71,7 +71,7 @@ export default function MyDashboardContent() {
   const [authorKeyword, setAuthorKeyword] = useState("");
   const [siteKeyword, setSiteKeyword] = useState("");
   const [notifPage, setNotifPage] = useState(1);
-  const NOTIF_PAGE_SIZE = 15;
+  const NOTIF_PAGE_SIZE = 10;
 
   const refresh = useCallback(async () => {
     if (!user) return;
