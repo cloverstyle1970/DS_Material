@@ -185,6 +185,25 @@ export default function MyDashboardContent() {
 
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
+  // 알림 message 포맷 "작성자 · 현장명 · 날짜" 에서 고유값 추출 (datalist 후보)
+  const authorOptions = useMemo(() => {
+    const s = new Set<string>();
+    for (const n of notifications) {
+      const p = n.message.split(" · ");
+      if (p.length >= 2 && p[0].trim()) s.add(p[0].trim());
+    }
+    return Array.from(s).sort();
+  }, [notifications]);
+
+  const siteOptions = useMemo(() => {
+    const s = new Set<string>();
+    for (const n of notifications) {
+      const p = n.message.split(" · ");
+      if (p.length >= 2 && p[1].trim()) s.add(p[1].trim());
+    }
+    return Array.from(s).sort();
+  }, [notifications]);
+
   const filteredNotifications = useMemo(() => {
     const categoryTypes = typeFilter !== "전체" ? (NOTIF_CATEGORY_GROUPS[typeFilter] ?? []) : null;
     const ak = authorKeyword.trim();
@@ -295,18 +314,26 @@ export default function MyDashboardContent() {
                 </select>
                 <input
                   type="text"
+                  list="notif-author-list"
                   value={authorKeyword}
                   onChange={e => setAuthorKeyword(e.target.value)}
                   placeholder="작성자"
-                  className="w-20 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400"
+                  className="w-24 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400"
                 />
+                <datalist id="notif-author-list">
+                  {authorOptions.map(a => <option key={a} value={a} />)}
+                </datalist>
                 <input
                   type="text"
+                  list="notif-site-list"
                   value={siteKeyword}
                   onChange={e => setSiteKeyword(e.target.value)}
                   placeholder="현장명"
-                  className="w-20 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400"
+                  className="w-24 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 placeholder-gray-400"
                 />
+                <datalist id="notif-site-list">
+                  {siteOptions.map(s => <option key={s} value={s} />)}
+                </datalist>
                 <span className="text-[11px] text-gray-400 ml-auto">
                   {filteredNotifications.length}건
                 </span>
