@@ -185,12 +185,20 @@ export default function MyDashboardContent() {
 
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
-  // 알림 message 포맷 "작성자 · 현장명 · 날짜" 에서 고유값 추출 (datalist 후보)
+  // 알림 message 포맷은 타입마다 다름:
+  //   overtime: "작성자 · 현장명 · 날짜"  (3파트, p[0]=작성자, p[1]=현장명)
+  //   leave:    "작성자 · 휴가종류"        (2파트, p[0]=작성자)
+  //   schedule: "현장명호기 · 날짜..."     (2파트, p[0]=현장명)
   const authorOptions = useMemo(() => {
     const s = new Set<string>();
     for (const n of notifications) {
       const p = n.message.split(" · ");
-      if (p.length >= 2 && p[0].trim()) s.add(p[0].trim());
+      // 3파트(overtime): p[0]=작성자
+      if (p.length >= 3 && p[0].trim()) { s.add(p[0].trim()); continue; }
+      // 2파트 leave 타입: p[0]=작성자 (schedule은 p[0]=현장명이므로 제외)
+      if (p.length === 2 && n.type.startsWith("leave_") && p[0].trim()) {
+        s.add(p[0].trim());
+      }
     }
     return Array.from(s).sort();
   }, [notifications]);
@@ -199,7 +207,12 @@ export default function MyDashboardContent() {
     const s = new Set<string>();
     for (const n of notifications) {
       const p = n.message.split(" · ");
-      if (p.length >= 2 && p[1].trim()) s.add(p[1].trim());
+      // 3파트(overtime): p[1]=현장명
+      if (p.length >= 3 && p[1]?.trim()) { s.add(p[1].trim()); continue; }
+      // 2파트 schedule 타입: p[0]=현장명
+      if (p.length >= 2 && n.type.startsWith("schedule_") && p[0]?.trim()) {
+        s.add(p[0].trim());
+      }
     }
     return Array.from(s).sort();
   }, [notifications]);
