@@ -364,12 +364,18 @@ export default function OvertimeLedgerClient() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
   });
-  const [dateTo, setDateTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dateTo, setDateTo] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
   const [appliedFrom, setAppliedFrom] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
   });
-  const [appliedTo, setAppliedTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [appliedTo, setAppliedTo] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
   const [listQuery, setListQuery] = useState("");
 
   // ── 폼 상태 ──
@@ -537,7 +543,8 @@ export default function OvertimeLedgerClient() {
   // ── 필터링된 목록 ──
   const filtered = useMemo(() => {
     return reports.filter(r => {
-      const dt = r.start_at.slice(0, 10);
+      const s = new Date(r.start_at);
+      const dt = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, "0")}-${String(s.getDate()).padStart(2, "0")}`;
       if (appliedFrom && dt < appliedFrom) return false;
       if (appliedTo && dt > appliedTo) return false;
       if (statusFilter !== "all" && r.approval_status !== statusFilter) return false;
@@ -581,7 +588,8 @@ export default function OvertimeLedgerClient() {
   // 상태별 건수
   const statusCounts = useMemo(() => {
     const base = reports.filter(r => {
-      const dt = r.start_at.slice(0, 10);
+      const s = new Date(r.start_at);
+      const dt = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, "0")}-${String(s.getDate()).padStart(2, "0")}`;
       if (appliedFrom && dt < appliedFrom) return false;
       if (appliedTo && dt > appliedTo) return false;
       if (listQuery) {
@@ -1411,13 +1419,13 @@ export default function OvertimeLedgerClient() {
               <button onClick={() => {
                 const d = new Date();
                 const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
-                const to = d.toISOString().slice(0, 10);
+                const to = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
                 setDateFrom(from); setDateTo(to); setAppliedFrom(from); setAppliedTo(to);
               }} className="text-xs text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap">이번달</button>
               <button onClick={() => {
                 const d = new Date();
                 const from = `${d.getFullYear()}-01-01`;
-                const to = d.toISOString().slice(0, 10);
+                const to = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
                 setDateFrom(from); setDateTo(to); setAppliedFrom(from); setAppliedTo(to);
               }} className="text-xs text-gray-500 dark:text-gray-400 hover:underline whitespace-nowrap">올해</button>
               <button onClick={() => { setDateFrom(""); setDateTo(""); setAppliedFrom(""); setAppliedTo(""); }}
