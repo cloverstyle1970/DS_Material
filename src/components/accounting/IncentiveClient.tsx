@@ -177,7 +177,7 @@ export default function IncentiveClient() {
         "회사": r.company,
         "지역": r.region,
         "현장명": r.site,
-        "계약내역": r.contract,
+        "교체내역": r.contract,
         "견적가": r.quote,
         "확정가": r.fixed,
         "자재비": r.material,
@@ -194,7 +194,7 @@ export default function IncentiveClient() {
       "회사": "",
       "지역": "",
       "현장명": "합계",
-      "계약내역": "",
+      "교체내역": "",
       "견적가": total.d,
       "확정가": total.e,
       "자재비": total.f,
@@ -367,7 +367,7 @@ export default function IncentiveClient() {
                 <th className="px-2 py-2 text-center font-semibold w-[60px]">회사</th>
                 <th className="px-2 py-2 text-center font-semibold w-[70px]">지역</th>
                 <th className="px-2 py-2 text-center font-semibold w-[220px]">현 장 명</th>
-                <th className="px-2 py-2 text-center font-semibold w-[200px]">계약 내역</th>
+                <th className="px-2 py-2 text-center font-semibold w-[200px]">교체 내역</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">견적가</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">확정가</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">자재비</th>

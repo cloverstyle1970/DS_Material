@@ -491,7 +491,7 @@ export default function IncentiveEntryClient() {
                   <th className="px-2 py-1.5 text-center w-[50px]">회사</th>
                   <th className="px-2 py-1.5 text-center w-[60px]">지역</th>
                   <th className="px-2 py-1.5 text-left">현 장 명</th>
-                  <th className="px-2 py-1.5 text-left">계약 내역</th>
+                  <th className="px-2 py-1.5 text-left">교체 내역</th>
                   <th className="px-2 py-1.5 text-right w-[100px]">견적가</th>
                   <th className="px-2 py-1.5 text-right w-[100px]">확정가</th>
                   <th className="px-2 py-1.5 text-right w-[100px]">자재비</th>
@@ -572,7 +572,7 @@ export default function IncentiveEntryClient() {
               <tr>
                 <th className="px-2 py-2 text-center font-semibold w-[40px]">#</th>
                 <th className="px-2 py-2 text-center font-semibold w-[240px]">현 장 명 *</th>
-                <th className="px-2 py-2 text-center font-semibold w-[200px]">계약 내역</th>
+                <th className="px-2 py-2 text-center font-semibold w-[200px]">교체 내역</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">견적가</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">확정가</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">자재비</th>
