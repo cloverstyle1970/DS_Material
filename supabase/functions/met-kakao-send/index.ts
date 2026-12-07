@@ -14,7 +14,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const SOLAPI_URL = "https://api.solapi.com/messages/v4/send-many";
+const SOLAPI_URL = "https://api.solapi.com/messages/v4/send-many/detail";
 
 const TEMPLATE_IDS: Record<string, string> = {
   MET_MAT_APPROVE_REQ:        "KA01TP2611190726211670MIy91QS12Z",
