@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth, isAdmin, hasMenuPermission } from "@/context/AuthContext";
+import { useViewMode } from "@/context/ViewModeContext";
 import { supabase } from "@/lib/supabase";
 import { fmtNum, parseNum } from "@/lib/format";
 
@@ -48,6 +49,9 @@ export default function QuoteSettingsClient() {
     })();
   }, []);
 
+  const { viewMode } = useViewMode();
+  const isMobile = viewMode === "mobile";
+
   if (!user) return <div className="p-8 text-center text-sm text-gray-500">로그인이 필요합니다.</div>;
   const admin = isAdmin(user);
   const canRead   = admin || hasMenuPermission(user, MENU_HREF, "read");
@@ -92,12 +96,12 @@ export default function QuoteSettingsClient() {
 
   return (
     <div className="min-h-full bg-gray-50 dark:bg-gray-900">
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
+      <div className={`bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 ${isMobile ? "px-4 py-3" : "px-6 py-4"}`}>
         <h1 className="text-xl font-bold text-gray-900 dark:text-white">견적 기본 설정</h1>
         <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mt-1">기본 인건비·요율·회사 정보 (견적서 작성 시 자동 적용)</p>
       </div>
 
-      <div className="p-6 space-y-4 max-w-3xl">
+      <div className={`space-y-4 max-w-3xl ${isMobile ? "p-3" : "p-6"}`}>
         {!loaded ? (
           <div className="text-center py-12 text-sm text-gray-500">로딩 중...</div>
         ) : (
@@ -161,9 +165,9 @@ export default function QuoteSettingsClient() {
                                              : "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300"
                 }`}>{message.text}</div>
               )}
-              <div className="flex justify-end">
+              <div className={`flex ${isMobile ? "" : "justify-end"}`}>
                 <button type="button" onClick={save} disabled={saving || !canUpdate}
-                  className="px-5 py-2 rounded bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
+                  className={`px-5 py-2 rounded bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 ${isMobile ? "w-full" : ""}`}>
                   {saving ? "저장 중..." : "저장"}
                 </button>
               </div>

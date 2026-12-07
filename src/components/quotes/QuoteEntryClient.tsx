@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth, hasMenuPermission, isAdmin } from "@/context/AuthContext";
+import { useViewMode } from "@/context/ViewModeContext";
 import { supabase } from "@/lib/supabase";
 import { api } from "@/lib/api-client";
 import { fmtNum, parseNum } from "@/lib/format";
@@ -572,6 +573,9 @@ function QuoteEntryInner() {
     })();
   }, [siteName]);
 
+  const { viewMode } = useViewMode();
+  const isMobile = viewMode === "mobile";
+
   if (!user) return <div className="p-8 text-center text-sm text-gray-500">로그인이 필요합니다.</div>;
   const admin = isAdmin(user);
   const canCreate = admin || hasMenuPermission(user, MENU_HREF, "create");
@@ -988,7 +992,7 @@ function QuoteEntryInner() {
 
   return (
     <div className="min-h-full bg-gray-50 dark:bg-gray-900">
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
+      <div className={`bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 ${isMobile ? "px-4 py-3" : "px-6 py-4"}`}>
         <div className="flex items-center gap-2 flex-wrap">
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">
             {isEditMode ? "견적서 수정" : "견적서 작성"}
@@ -1017,7 +1021,7 @@ function QuoteEntryInner() {
         {elevatorOptions.map(e => <option key={e} value={e} />)}
       </datalist>
 
-      <div className="p-6 space-y-4 max-w-[1600px]">
+      <div className={`space-y-4 max-w-[1600px] ${isMobile ? "p-3" : "p-6"}`}>
         {/* 견적 정보 */}
         <div className={sectionCls}>
           <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100 mb-3">📋 견적 정보</h2>
@@ -1098,8 +1102,8 @@ function QuoteEntryInner() {
                 className="px-3 py-1.5 rounded bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ 행 추가</button>
             </div>
           </div>
-          {/* overflow-x-auto 를 두지 않는다 — 그 박스가 sticky 의 containing block 이 되어 thead 가 페이지 viewport 에 붙지 못함. */}
-          <div>
+          {/* PC: overflow-x-auto 없음 (sticky thead가 viewport에 고정되어야 함). 모바일: 가로 스크롤 허용. */}
+          <div className={isMobile ? "overflow-x-auto" : ""}>
             <table className="w-full text-xs border-collapse">
               <thead className="sticky top-0 z-20">
                 <tr className="bg-gray-50 dark:bg-gray-700 border-y border-gray-200 dark:border-gray-600 text-center text-[11px] font-bold text-gray-600 dark:text-gray-300 shadow-sm">
@@ -1597,19 +1601,19 @@ function QuoteEntryInner() {
             }`}>{message.text}</div>
           )}
 
-          <div className="mt-4 flex justify-end gap-2">
+          <div className={`mt-4 flex gap-2 ${isMobile ? "flex-col" : "justify-end"}`}>
             <button type="button"
               onClick={() => router.push(isEditMode && editId !== null ? `/quotes/detail?id=${editId}` : "/dashboard")}
-              className="px-4 py-2 rounded border border-gray-300 dark:border-gray-600 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">
+              className={`px-4 py-2 rounded border border-gray-300 dark:border-gray-600 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 ${isMobile ? "w-full" : ""}`}>
               {isEditMode ? "← 상세로" : "취소"}
             </button>
             <button type="button" onClick={() => setPreviewOpen(true)}
-              className="px-4 py-2 rounded border border-blue-300 dark:border-blue-700 text-sm text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 font-semibold">
+              className={`px-4 py-2 rounded border border-blue-300 dark:border-blue-700 text-sm text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 font-semibold ${isMobile ? "w-full" : ""}`}>
               👁 미리보기
             </button>
             <button type="button" onClick={save}
               disabled={saving || (isEditMode && !!editLockedReason)}
-              className="px-5 py-2 rounded bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
+              className={`px-5 py-2 rounded bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 ${isMobile ? "w-full" : ""}`}>
               {saving
                 ? "저장 중..."
                 : isEditMode ? "수정 저장" : "견적서 저장"}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth, isAdmin, hasMenuPermission } from "@/context/AuthContext";
 import { useReloadOnActivate } from "@/context/TabActivationContext";
+import { useViewMode } from "@/context/ViewModeContext";
 import { supabase } from "@/lib/supabase";
 import { fmtNum } from "@/lib/format";
 import { useSiteKeywordMap } from "@/lib/useSiteKeywordMap";
@@ -29,6 +30,8 @@ interface QuoteRow {
 
 export default function QuotesListClient() {
   const { user } = useAuth();
+  const { viewMode } = useViewMode();
+  const isMobile = viewMode === "mobile";
   const [rows, setRows] = useState<QuoteRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -128,30 +131,38 @@ export default function QuotesListClient() {
     취소:   rows.filter(r => r.status === "취소").length,
   };
 
+  const statusBadgeCls = (s: Status) =>
+    s === "발행"   ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+    : s === "승인" ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
+    : s === "취소" ? "bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-300"
+    :                "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300";
+
   return (
     <div className="min-h-full bg-gray-50 dark:bg-gray-900">
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4 flex items-center justify-between">
+      {/* 헤더 */}
+      <div className={`bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 ${isMobile ? "flex flex-col gap-2" : "flex items-center justify-between px-6 py-4"}`}>
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">견적서 목록</h1>
-          <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mt-1">총 {rows.length}건</p>
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mt-0.5">총 {rows.length}건</p>
         </div>
         {canCreate && (
           <Link href="/quotes/new"
-            className="px-4 py-2 rounded bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">
+            className={`px-4 py-2 rounded bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 ${isMobile ? "text-center" : ""}`}>
             + 견적서 작성
           </Link>
         )}
       </div>
 
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-3 flex flex-wrap items-center gap-3">
+      {/* 필터바 */}
+      <div className={`bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 ${isMobile ? "flex flex-col gap-2" : "px-6 flex flex-wrap items-center gap-3"}`}>
         <div className="flex items-center gap-1.5">
           <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-            className="px-2 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs text-gray-900 dark:text-gray-100" />
+            className={`px-2 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs text-gray-900 dark:text-gray-100 ${isMobile ? "flex-1" : ""}`} />
           <span className="text-gray-400 text-xs">~</span>
           <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-            className="px-2 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs text-gray-900 dark:text-gray-100" />
+            className={`px-2 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs text-gray-900 dark:text-gray-100 ${isMobile ? "flex-1" : ""}`} />
         </div>
-        <div className="flex gap-1">
+        <div className={`flex gap-1 flex-wrap ${isMobile ? "" : ""}`}>
           {(["all","작성중","발행","승인","취소"] as StatusFilter[]).map(f => {
             const active = statusFilter === f;
             const activeCls =
@@ -172,75 +183,115 @@ export default function QuotesListClient() {
             );
           })}
         </div>
-        <input type="text" lang="ko" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="견적번호·현장·작업명·고객 검색"
-          className="flex-1 max-w-md px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs" />
-        <span className="ml-auto text-xs text-gray-400">{filtered.length}건</span>
+        <div className="flex items-center gap-2">
+          <input type="text" lang="ko" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="견적번호·현장·작업명·고객 검색"
+            className={`px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs ${isMobile ? "flex-1" : "flex-1 max-w-md"}`} />
+          <span className="text-xs text-gray-400 whitespace-nowrap">{filtered.length}건</span>
+        </div>
       </div>
 
-      <div className="px-6 py-4">
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-                <tr className="text-center text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">
-                  <th className="px-3 py-2.5">견적번호</th>
-                  <th className="px-3 py-2.5">일자</th>
-                  <th className="px-3 py-2.5">현장 / 호기</th>
-                  <th className="px-3 py-2.5">작업명</th>
-                  <th className="px-3 py-2.5">고객</th>
-                  <th className="px-3 py-2.5">금액</th>
-                  <th className="px-3 py-2.5">상태</th>
-                  <th className="px-3 py-2.5">작성자</th>
-                  <th className="px-3 py-2.5">액션</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                {loading && <tr><td colSpan={9} className="text-center py-8 text-xs text-gray-500">로딩 중...</td></tr>}
-                {!loading && filtered.length === 0 && (
-                  <tr><td colSpan={9} className="text-center py-12 text-xs text-gray-500">조건에 맞는 견적서가 없습니다.</td></tr>
-                )}
-                {!loading && filtered.map(r => (
-                  <tr key={r.id} className="text-center hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                    <td className="px-3 py-2.5 font-mono text-xs text-blue-600 dark:text-blue-400">
-                      <Link href={`/quotes/detail?id=${r.id}`} className="hover:underline">{r.quote_no}</Link>
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400">{r.quote_date}</td>
-                    <td className="px-3 py-2.5 text-xs text-gray-700 dark:text-gray-300">
-                      {r.site_name ?? "-"}{r.elevator_name && <span className="text-gray-400 ml-1">({r.elevator_name})</span>}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-700 dark:text-gray-300 max-w-xs truncate">{r.work_title ?? "-"}</td>
-                    <td className="px-3 py-2.5 text-xs text-gray-700 dark:text-gray-300">{r.customer_name ?? "-"}</td>
-                    <td className="px-3 py-2.5 text-xs font-bold text-gray-800 dark:text-gray-100 tabular-nums">{fmtNum(r.total_amount)}</td>
-                    <td className="px-3 py-2.5">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        r.status === "발행"   ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
-                        : r.status === "승인" ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
-                        : r.status === "취소" ? "bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-300"
-                        :                      "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
-                      }`}>{r.status}</span>
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-500 dark:text-gray-400">{r.created_by_name ?? "-"}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <div className="flex justify-center gap-1">
-                        <Link href={`/quotes/detail?id=${r.id}`}
-                          className="px-2 py-0.5 text-[11px] rounded bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100">상세</Link>
-                        {admin && r.status === "작성중" && (
-                          <button type="button" disabled={actionId === r.id} onClick={() => changeStatus(r.id, "발행")}
-                            className="px-2 py-0.5 text-[11px] rounded bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 disabled:opacity-50">발행</button>
-                        )}
-                        {canDelete && (
-                          <button type="button" disabled={actionId === r.id} onClick={() => deleteQuote(r.id, r.quote_no)}
-                            className="px-2 py-0.5 text-[11px] rounded bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-300 hover:bg-red-100 disabled:opacity-50">삭제</button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {/* 목록 */}
+      <div className={`${isMobile ? "px-3 py-3" : "px-6 py-4"}`}>
+        {isMobile ? (
+          /* 모바일: 카드 리스트 */
+          <div className="space-y-2">
+            {loading && <div className="text-center py-8 text-xs text-gray-500">로딩 중...</div>}
+            {!loading && filtered.length === 0 && (
+              <div className="text-center py-12 text-xs text-gray-500">조건에 맞는 견적서가 없습니다.</div>
+            )}
+            {!loading && filtered.map(r => (
+              <div key={r.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <Link href={`/quotes/detail?id=${r.id}`} className="font-mono text-sm font-bold text-blue-600 dark:text-blue-400 hover:underline">
+                    {r.quote_no}
+                  </Link>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${statusBadgeCls(r.status)}`}>{r.status}</span>
+                </div>
+                <div className="mt-1.5 text-xs text-gray-700 dark:text-gray-300 font-medium truncate">{r.work_title ?? "-"}</div>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  <span>{r.site_name ?? "-"}{r.elevator_name ? ` (${r.elevator_name})` : ""}</span>
+                  <span>{r.quote_date}</span>
+                  {r.customer_name && <span>{r.customer_name}</span>}
+                </div>
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-sm font-bold tabular-nums text-gray-800 dark:text-gray-100">{fmtNum(r.total_amount)}원</span>
+                  <div className="flex gap-1">
+                    <Link href={`/quotes/detail?id=${r.id}`}
+                      className="px-3 py-1 text-xs rounded bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-semibold">상세</Link>
+                    {admin && r.status === "작성중" && (
+                      <button type="button" disabled={actionId === r.id} onClick={() => changeStatus(r.id, "발행")}
+                        className="px-3 py-1 text-xs rounded bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-semibold disabled:opacity-50">발행</button>
+                    )}
+                    {canDelete && (
+                      <button type="button" disabled={actionId === r.id} onClick={() => deleteQuote(r.id, r.quote_no)}
+                        className="px-3 py-1 text-xs rounded bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-300 font-semibold disabled:opacity-50">삭제</button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+        ) : (
+          /* PC: 테이블 */
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
+                  <tr className="text-center text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">
+                    <th className="px-3 py-2.5">견적번호</th>
+                    <th className="px-3 py-2.5">일자</th>
+                    <th className="px-3 py-2.5">현장 / 호기</th>
+                    <th className="px-3 py-2.5">작업명</th>
+                    <th className="px-3 py-2.5">고객</th>
+                    <th className="px-3 py-2.5">금액</th>
+                    <th className="px-3 py-2.5">상태</th>
+                    <th className="px-3 py-2.5">작성자</th>
+                    <th className="px-3 py-2.5">액션</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                  {loading && <tr><td colSpan={9} className="text-center py-8 text-xs text-gray-500">로딩 중...</td></tr>}
+                  {!loading && filtered.length === 0 && (
+                    <tr><td colSpan={9} className="text-center py-12 text-xs text-gray-500">조건에 맞는 견적서가 없습니다.</td></tr>
+                  )}
+                  {!loading && filtered.map(r => (
+                    <tr key={r.id} className="text-center hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                      <td className="px-3 py-2.5 font-mono text-xs text-blue-600 dark:text-blue-400">
+                        <Link href={`/quotes/detail?id=${r.id}`} className="hover:underline">{r.quote_no}</Link>
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400">{r.quote_date}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-700 dark:text-gray-300">
+                        {r.site_name ?? "-"}{r.elevator_name && <span className="text-gray-400 ml-1">({r.elevator_name})</span>}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-gray-700 dark:text-gray-300 max-w-xs truncate">{r.work_title ?? "-"}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-700 dark:text-gray-300">{r.customer_name ?? "-"}</td>
+                      <td className="px-3 py-2.5 text-xs font-bold text-gray-800 dark:text-gray-100 tabular-nums">{fmtNum(r.total_amount)}</td>
+                      <td className="px-3 py-2.5">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBadgeCls(r.status)}`}>{r.status}</span>
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-gray-500 dark:text-gray-400">{r.created_by_name ?? "-"}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <div className="flex justify-center gap-1">
+                          <Link href={`/quotes/detail?id=${r.id}`}
+                            className="px-2 py-0.5 text-[11px] rounded bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100">상세</Link>
+                          {admin && r.status === "작성중" && (
+                            <button type="button" disabled={actionId === r.id} onClick={() => changeStatus(r.id, "발행")}
+                              className="px-2 py-0.5 text-[11px] rounded bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 disabled:opacity-50">발행</button>
+                          )}
+                          {canDelete && (
+                            <button type="button" disabled={actionId === r.id} onClick={() => deleteQuote(r.id, r.quote_no)}
+                              className="px-2 py-0.5 text-[11px] rounded bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-300 hover:bg-red-100 disabled:opacity-50">삭제</button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

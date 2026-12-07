@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { useAuth, isAdmin, hasMenuPermission } from "@/context/AuthContext";
 import { useReloadOnActivate } from "@/context/TabActivationContext";
+import { useViewMode } from "@/context/ViewModeContext";
 import { supabase } from "@/lib/supabase";
 import DraggableModal from "@/components/common/DraggableModal";
 import { fmtNum } from "@/lib/format";
@@ -69,6 +70,8 @@ export default function LaborRatesClient() {
   const canRead   = admin || hasMenuPermission(user, MENU_HREF, "read");
   const canCreate = admin || hasMenuPermission(user, MENU_HREF, "create");
   const canUpdate = admin || hasMenuPermission(user, MENU_HREF, "update");
+  const { viewMode } = useViewMode();
+  const isMobile = viewMode === "mobile";
   if (!canRead) {
     return (
       <div className="p-12 text-center">
@@ -196,8 +199,8 @@ export default function LaborRatesClient() {
         <span className="text-blue-500 dark:text-blue-400 ml-1">(견적 기본설정값 · 견적별로 조정 가능)</span>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-3 flex flex-wrap items-center gap-3">
-        <div className="flex gap-1">
+      <div className={`bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 ${isMobile ? "flex flex-col gap-2" : "px-6 flex flex-wrap items-center gap-3"}`}>
+        <div className="flex gap-1 flex-wrap">
           {([["active","활성"],["inactive","비활성"],["all","전체"]] as ["active"|"inactive"|"all", string][]).map(([f, l]) => (
             <button key={f} type="button" onClick={() => setActiveFilter(f)}
               className={`px-3 py-1 text-[11px] font-semibold rounded-full border ${
@@ -209,79 +212,168 @@ export default function LaborRatesClient() {
         </div>
         <input type="text" lang="ko" value={search} onChange={e => setSearch(e.target.value)}
           placeholder="분류·상세·비고 검색"
-          className="flex-1 max-w-md px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-xs" />
-        {!searching && groups.length > 0 && (
-          <button type="button" onClick={toggleAll}
-            className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700">
-            {allCollapsed ? "▼ 전체 펼치기" : "▶ 전체 접기"}
+          className={`px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-xs ${isMobile ? "w-full" : "flex-1 max-w-md"}`} />
+        <div className={`flex gap-2 flex-wrap ${isMobile ? "" : "ml-auto"}`}>
+          {!searching && groups.length > 0 && (
+            <button type="button" onClick={toggleAll}
+              className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700">
+              {allCollapsed ? "▼ 전체 펼치기" : "▶ 전체 접기"}
+            </button>
+          )}
+          <button type="button" onClick={downloadXlsx} disabled={filtered.length === 0}
+            className="px-3 py-1.5 rounded bg-green-600 text-white text-xs font-semibold hover:bg-green-700 disabled:opacity-50">
+            📥 엑셀 다운로드 ({filtered.length})
           </button>
-        )}
-        <button type="button" onClick={downloadXlsx} disabled={filtered.length === 0}
-          className="ml-auto px-3 py-1.5 rounded bg-green-600 text-white text-xs font-semibold hover:bg-green-700 disabled:opacity-50">
-          📥 엑셀 다운로드 ({filtered.length})
-        </button>
-        {canUpdate && (
-          <button type="button" onClick={() => setShowCatMgr(true)}
-            className="px-3 py-1.5 rounded bg-purple-600 text-white text-xs font-semibold hover:bg-purple-700">📂 분류 관리</button>
-        )}
-        {canCreate && (
-          <button type="button" onClick={() => setShowNew(true)}
-            className="px-3 py-1.5 rounded bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ 공수 추가</button>
-        )}
+          {canUpdate && (
+            <button type="button" onClick={() => setShowCatMgr(true)}
+              className="px-3 py-1.5 rounded bg-purple-600 text-white text-xs font-semibold hover:bg-purple-700">📂 분류 관리</button>
+          )}
+          {canCreate && (
+            <button type="button" onClick={() => setShowNew(true)}
+              className="px-3 py-1.5 rounded bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ 공수 추가</button>
+          )}
+        </div>
       </div>
 
-      <div className="px-6 py-4">
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-                <tr className="text-center text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">
-                  <th className="px-3 py-2.5 text-left">중분류</th>
-                  <th className="px-3 py-2.5 text-left">소분류 (상세)</th>
-                  <th className="px-3 py-2.5">공수</th>
-                  <th className="px-3 py-2.5">예상 인건비</th>
-                  <th className="px-3 py-2.5">비고</th>
-                  <th className="px-3 py-2.5">활성</th>
-                  <th className="px-3 py-2.5">액션</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                {loading && <tr><td colSpan={7} className="text-center py-8 text-xs text-gray-500">로딩 중...</td></tr>}
-                {!loading && filtered.length === 0 && (
-                  <tr><td colSpan={7} className="text-center py-12 text-xs text-gray-500">등록된 공수 항목이 없습니다.</td></tr>
-                )}
-                {!loading && groups.map(g => {
-                  const open = searching || !collapsed.has(g.major.id);
-                  const manSum = g.items.reduce((s, i) => s + (i.man_days || 0), 0);
-                  return (
-                    <Fragment key={g.major.id}>
-                      <tr className="bg-gray-100 dark:bg-gray-700/60 border-y border-gray-200 dark:border-gray-600 cursor-pointer select-none"
-                        onClick={() => !searching && toggleGroup(g.major.id)}>
-                        <td colSpan={7} className="px-3 py-2 text-left">
-                          <span className="inline-block w-4 text-gray-400">{searching ? "•" : (open ? "▼" : "▶")}</span>
-                          <span className="text-[10px] font-semibold text-gray-400 mr-1">대분류</span>
-                          <span className="text-sm font-bold text-gray-800 dark:text-gray-100">{g.major.label}</span>
-                          <span className="ml-2 text-[11px] font-normal text-gray-500 dark:text-gray-400">
-                            {g.items.length}건{g.items.length ? ` · 공수합 ${manSum}공` : ""}
-                          </span>
-                        </td>
-                      </tr>
-                      {open && g.items.map(renderItemRow)}
-                    </Fragment>
-                  );
-                })}
-                {!loading && ungrouped.length > 0 && (
-                  <Fragment>
-                    <tr className="bg-amber-50 dark:bg-amber-900/20 border-y border-amber-200 dark:border-amber-800">
-                      <td colSpan={7} className="px-3 py-2 text-left text-xs font-bold text-amber-700 dark:text-amber-300">⚠ 분류 미지정 항목</td>
-                    </tr>
-                    {ungrouped.map(renderItemRow)}
-                  </Fragment>
-                )}
-              </tbody>
-            </table>
+      <div className={`${isMobile ? "px-3 py-3" : "px-6 py-4"}`}>
+        {isMobile ? (
+          /* 모바일: 아코디언 카드 그룹 */
+          <div className="space-y-2">
+            {loading && <div className="text-center py-8 text-xs text-gray-500">로딩 중...</div>}
+            {!loading && filtered.length === 0 && (
+              <div className="text-center py-12 text-xs text-gray-500">등록된 공수 항목이 없습니다.</div>
+            )}
+            {!loading && groups.map(g => {
+              const open = searching || !collapsed.has(g.major.id);
+              const manSum = g.items.reduce((s, i) => s + (i.man_days || 0), 0);
+              return (
+                <div key={g.major.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+                  <button type="button"
+                    className="w-full px-4 py-3 flex items-center justify-between bg-gray-50 dark:bg-gray-700/60 text-left"
+                    onClick={() => !searching && toggleGroup(g.major.id)}>
+                    <span className="text-sm font-bold text-gray-800 dark:text-gray-100">
+                      {g.major.label}
+                      <span className="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">
+                        {g.items.length}건 · {manSum}공
+                      </span>
+                    </span>
+                    {!searching && <span className="text-gray-400 text-xs">{open ? "▲" : "▼"}</span>}
+                  </button>
+                  {open && (
+                    <div className="divide-y divide-gray-100 dark:divide-gray-700">
+                      {g.items.map(r => (
+                        <div key={r.id} className={`px-4 py-3 ${!r.is_active ? "opacity-60" : ""}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="text-xs font-semibold text-gray-700 dark:text-gray-200">
+                                {labelOf(r.mid_id) || "-"}{r.detail ? ` · ${r.detail}` : ""}
+                              </div>
+                              {r.note && <div className="text-[11px] text-gray-500 mt-0.5 truncate">{r.note}</div>}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="text-sm font-bold tabular-nums text-gray-800 dark:text-gray-100">
+                                {r.man_days == null ? <span className="text-amber-500">별도견적</span> : `${r.man_days}공`}
+                              </div>
+                              {r.man_days != null && (
+                                <div className="text-xs text-blue-600 dark:text-blue-400 tabular-nums">{fmtNum(Math.round(r.man_days * baseLabor))}원</div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="mt-2 flex items-center gap-1.5">
+                            <button type="button" disabled={!canUpdate} onClick={() => toggleActive(r)}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                r.is_active
+                                  ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
+                                  : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+                              } ${canUpdate ? "cursor-pointer hover:opacity-80" : ""}`}>
+                              {r.is_active ? "활성" : "비활성"}
+                            </button>
+                            {canUpdate && (
+                              <button type="button" onClick={() => setEditing(r)}
+                                className="px-3 py-0.5 text-[11px] rounded bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">수정</button>
+                            )}
+                            {admin && (
+                              <button type="button" onClick={() => deleteRow(r)}
+                                className="px-3 py-0.5 text-[11px] rounded bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-300">삭제</button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {!loading && ungrouped.length > 0 && (
+              <div className="bg-amber-50 dark:bg-amber-900/20 rounded-xl border border-amber-200 dark:border-amber-800 overflow-hidden">
+                <div className="px-4 py-2 text-xs font-bold text-amber-700 dark:text-amber-300">⚠ 분류 미지정 항목</div>
+                <div className="divide-y divide-amber-100 dark:divide-amber-900/40">
+                  {ungrouped.map(r => (
+                    <div key={r.id} className="px-4 py-3">
+                      <div className="text-xs font-semibold text-gray-700 dark:text-gray-200">{r.detail || "-"}</div>
+                      <div className="text-sm font-bold mt-1">
+                        {r.man_days == null ? <span className="text-amber-500">별도견적</span> : `${r.man_days}공`}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
+        ) : (
+          /* PC: 테이블 */
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
+                  <tr className="text-center text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">
+                    <th className="px-3 py-2.5 text-left">중분류</th>
+                    <th className="px-3 py-2.5 text-left">소분류 (상세)</th>
+                    <th className="px-3 py-2.5">공수</th>
+                    <th className="px-3 py-2.5">예상 인건비</th>
+                    <th className="px-3 py-2.5">비고</th>
+                    <th className="px-3 py-2.5">활성</th>
+                    <th className="px-3 py-2.5">액션</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                  {loading && <tr><td colSpan={7} className="text-center py-8 text-xs text-gray-500">로딩 중...</td></tr>}
+                  {!loading && filtered.length === 0 && (
+                    <tr><td colSpan={7} className="text-center py-12 text-xs text-gray-500">등록된 공수 항목이 없습니다.</td></tr>
+                  )}
+                  {!loading && groups.map(g => {
+                    const open = searching || !collapsed.has(g.major.id);
+                    const manSum = g.items.reduce((s, i) => s + (i.man_days || 0), 0);
+                    return (
+                      <Fragment key={g.major.id}>
+                        <tr className="bg-gray-100 dark:bg-gray-700/60 border-y border-gray-200 dark:border-gray-600 cursor-pointer select-none"
+                          onClick={() => !searching && toggleGroup(g.major.id)}>
+                          <td colSpan={7} className="px-3 py-2 text-left">
+                            <span className="inline-block w-4 text-gray-400">{searching ? "•" : (open ? "▼" : "▶")}</span>
+                            <span className="text-[10px] font-semibold text-gray-400 mr-1">대분류</span>
+                            <span className="text-sm font-bold text-gray-800 dark:text-gray-100">{g.major.label}</span>
+                            <span className="ml-2 text-[11px] font-normal text-gray-500 dark:text-gray-400">
+                              {g.items.length}건{g.items.length ? ` · 공수합 ${manSum}공` : ""}
+                            </span>
+                          </td>
+                        </tr>
+                        {open && g.items.map(renderItemRow)}
+                      </Fragment>
+                    );
+                  })}
+                  {!loading && ungrouped.length > 0 && (
+                    <Fragment>
+                      <tr className="bg-amber-50 dark:bg-amber-900/20 border-y border-amber-200 dark:border-amber-800">
+                        <td colSpan={7} className="px-3 py-2 text-left text-xs font-bold text-amber-700 dark:text-amber-300">⚠ 분류 미지정 항목</td>
+                      </tr>
+                      {ungrouped.map(renderItemRow)}
+                    </Fragment>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {(showNew || editing) && (

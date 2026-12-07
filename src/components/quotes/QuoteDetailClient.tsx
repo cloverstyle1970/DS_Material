@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth, isAdmin } from "@/context/AuthContext";
 import { useTabs, MAX_TABS } from "@/context/TabsContext";
+import { useViewMode } from "@/context/ViewModeContext";
 import { supabase } from "@/lib/supabase";
 import DraggableModal from "@/components/common/DraggableModal";
 import QuotePrintPaper, { QuotePrintLaborLine, QuotePrintRevisionNote } from "@/components/quotes/QuotePrintPaper";
@@ -161,6 +162,8 @@ function QuoteDetailInner() {
   const [paySaving, setPaySaving] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const { tabs, openTab } = useTabs();
+  const { viewMode } = useViewMode();
+  const isMobile = viewMode === "mobile";
 
   useEffect(() => {
     if (!Number.isFinite(id)) { setError("잘못된 견적서 ID입니다."); setLoading(false); return; }
@@ -512,8 +515,8 @@ function QuoteDetailInner() {
   return (
     <>
       {/* 화면 전용 툴바 (인쇄 시 숨김) */}
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-3 print:hidden">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className={`bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 print:hidden ${isMobile ? "px-4 py-3" : "px-6 py-3"}`}>
+        <div className={`flex flex-wrap items-center gap-2 ${isMobile ? "gap-y-2" : ""}`}>
           <Link href="/quotes" className="text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400">← 목록</Link>
           <span className="font-mono text-sm font-bold text-blue-600 dark:text-blue-400 ml-2">{header.quote_no}</span>
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -527,7 +530,7 @@ function QuoteDetailInner() {
                                           : "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
           }`}>{header.charge_type}</span>
 
-          <div className="ml-auto flex gap-2 flex-wrap">
+          <div className={`flex gap-2 flex-wrap ${isMobile ? "w-full" : "ml-auto"}`}>
             <button type="button" onClick={openRevisions}
               className="px-3 py-1.5 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">📜 수정 이력</button>
             {admin && header.status === "승인" && header.progress_state === "미시작" && (
@@ -597,7 +600,7 @@ function QuoteDetailInner() {
         </div>
 
         {/* 진행상태 스텝퍼 — 결재 [승인] 이후의 후속 진행 */}
-        <div className="mt-3 flex items-center gap-1 overflow-x-auto">
+        <div className={`mt-3 overflow-x-auto ${isMobile ? "flex flex-wrap gap-1" : "flex items-center gap-1"}`}>
           <span className="text-[10px] font-semibold text-gray-500 dark:text-gray-400 mr-2 whitespace-nowrap">진행상태</span>
           {PROGRESS_FLOW.map((s, i) => {
             const curIdx = PROGRESS_FLOW.indexOf(header.progress_state);
