@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, isAdmin, hasMenuPermission } from "@/context/AuthContext";
 import { useViewMode } from "@/context/ViewModeContext";
@@ -138,11 +138,22 @@ function currentQuarter(): { from: string; to: string } {
   return { from, to };
 }
 
+interface SiteOption { id: number; name: string; search_keywords?: string | null }
+
 export default function SalesInvoicesClient() {
   const { user } = useAuth();
   const { viewMode } = useViewMode();
   const isMobile = viewMode === "mobile";
   const canUpload = !!user && (isAdmin(user) || hasMenuPermission(user, MENU_HREF, "update"));
+
+  // 현장 목록 (자동완성용)
+  const [sites, setSites] = useState<SiteOption[]>([]);
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase.from("managed_sites").select("id, name:site_name, search_keywords").order("site_name");
+      setSites(((data ?? []) as SiteOption[]).filter(s => !!s.name));
+    })();
+  }, []);
 
   // 필터
   const [q, setQ] = useState("");
@@ -173,6 +184,40 @@ export default function SalesInvoicesClient() {
   const [detailMap, setDetailMap] = useState<Record<string, OverdueDetailRow[]>>({});
   const [detailLoadingSite, setDetailLoadingSite] = useState<string | null>(null);
 
+  // 현장 검색 드롭다운
+  const [siteDropOpen, setSiteDropOpen] = useState(false);
+  const [siteDropPos, setSiteDropPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const siteInputRef = useRef<HTMLInputElement>(null);
+  const filteredSites = useMemo(() => {
+    const lq = q.trim().toLowerCase();
+    if (!lq) return [];
+    return sites.filter(s => s.name.toLowerCase().includes(lq) || (s.search_keywords?.toLowerCase().includes(lq) ?? false)).slice(0, 15);
+  }, [q, sites]);
+  useEffect(() => {
+    if (!siteDropOpen) { setSiteDropPos(null); return; }
+    const update = () => {
+      const el = siteInputRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setSiteDropPos({ top: r.bottom + 2, left: r.left, width: r.width });
+    };
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => { window.removeEventListener("scroll", update, true); window.removeEventListener("resize", update); };
+  }, [siteDropOpen]);
+  useEffect(() => {
+    if (!siteDropOpen) return;
+    function handler(e: MouseEvent) {
+      const target = e.target as Node;
+      if (!siteInputRef.current?.contains(target) && !document.getElementById("site-filter-drop")?.contains(target)) {
+        setSiteDropOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [siteDropOpen]);
+
   // 업로드 상태
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadMsg, setUploadMsg] = useState<{ type: "info" | "success" | "error"; text: string } | null>(null);
@@ -181,12 +226,13 @@ export default function SalesInvoicesClient() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const hasQ = q.trim().length > 0;
       const { data, error } = await supabase.rpc("sales_invoices_search", {
         p_q: q.trim() || null,
         p_category: category || null,
         p_status: status || null,
-        p_from: from || null,
-        p_to: to || null,
+        p_from: hasQ ? null : (from || null),
+        p_to: hasQ ? null : (to || null),
         p_unpaid_only: false,
         p_limit: PAGE_SIZE,
         p_offset: page * PAGE_SIZE,
@@ -440,9 +486,53 @@ export default function SalesInvoicesClient() {
         {view === "list" && (<>
         {/* 필터 */}
         <div className={`${cardCls} p-4 flex flex-wrap items-end gap-3`}>
-          <div className="flex-1 min-w-[220px]">
+          <div className="flex-1 min-w-[220px] relative">
             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">검색 (현장·상호·적요·원장번호)</label>
-            <input type="text" value={q} onChange={e => setQ(e.target.value)} placeholder="검색어 입력" className={inputCls + " w-full"} />
+            <div className="relative">
+              <input
+                ref={siteInputRef}
+                type="text"
+                value={q}
+                onChange={e => { setQ(e.target.value); setSiteDropOpen(true); }}
+                onFocus={() => { if (q.trim()) setSiteDropOpen(true); }}
+                onKeyDown={e => {
+                  if (e.key === "Escape") setSiteDropOpen(false);
+                  if (e.key === "Enter" && filteredSites.length > 0 && siteDropOpen) {
+                    setQ(filteredSites[0].name); setSiteDropOpen(false);
+                  }
+                }}
+                placeholder="현장명·상호·적요·원장번호"
+                autoComplete="off"
+                className={inputCls + " w-full pr-7"}
+              />
+              {q && (
+                <button type="button" onClick={() => { setQ(""); setSiteDropOpen(false); }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500 text-sm">×</button>
+              )}
+            </div>
+            {siteDropOpen && siteDropPos && filteredSites.length > 0 && (
+              <div id="site-filter-drop" style={{ position: "fixed", top: siteDropPos.top, left: siteDropPos.left, width: siteDropPos.width, zIndex: 9999 }}>
+                <ul className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-xl overflow-y-auto max-h-60">
+                  {filteredSites.map(s => (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => { setQ(s.name); setSiteDropOpen(false); }}
+                        className={`w-full text-left px-3 py-2 text-sm hover:bg-indigo-50 dark:hover:bg-indigo-900/30 ${
+                          s.name === q ? "font-semibold text-indigo-600 dark:text-indigo-300 bg-indigo-50/50 dark:bg-indigo-900/20" : "text-gray-800 dark:text-gray-200"
+                        }`}
+                      >
+                        {s.name}
+                        {s.search_keywords && (
+                          <span className="ml-2 text-[10px] text-gray-400 dark:text-gray-500">{s.search_keywords}</span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">TK/DS</label>
@@ -476,12 +566,16 @@ export default function SalesInvoicesClient() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">발행일 (시작)</label>
-            <input type="date" value={from} onChange={e => setFrom(e.target.value)} className={inputCls} />
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
+              발행일 (시작){q.trim() && <span className="ml-1 text-indigo-500 font-normal">검색 시 무시</span>}
+            </label>
+            <input type="date" value={from} onChange={e => setFrom(e.target.value)} disabled={!!q.trim()} className={inputCls + (q.trim() ? " opacity-40 cursor-not-allowed" : "")} />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">발행일 (종료)</label>
-            <input type="date" value={to} onChange={e => setTo(e.target.value)} className={inputCls} />
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
+              발행일 (종료){q.trim() && <span className="ml-1 text-indigo-500 font-normal">검색 시 무시</span>}
+            </label>
+            <input type="date" value={to} onChange={e => setTo(e.target.value)} disabled={!!q.trim()} className={inputCls + (q.trim() ? " opacity-40 cursor-not-allowed" : "")} />
           </div>
           {(q || category || taxDiv || status || from || to) && (
             <button type="button" onClick={() => { setQ(""); setCategory(""); setTaxDiv(""); setStatus(""); setFrom(""); setTo(""); }}
