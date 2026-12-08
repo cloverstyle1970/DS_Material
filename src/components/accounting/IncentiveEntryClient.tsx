@@ -23,6 +23,7 @@ interface SiteOption { id: number; name: string; search_keywords?: string | null
 interface Line {
   id: string;
   site: string;
+  elevator: string;
   contract: string;
   quote: number;
   fixed: number;
@@ -44,6 +45,7 @@ interface SearchHit {
   company: string;
   region: string;
   site: string;
+  elevator: string;
   contract: string;
   quote: number;
   fixed: number;
@@ -73,7 +75,7 @@ function newLine(): Line {
   const id = typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  return { id, site: "", contract: "", quote: 0, fixed: 0, material: 0, remark: "" };
+  return { id, site: "", elevator: "", contract: "", quote: 0, fixed: 0, material: 0, remark: "" };
 }
 
 function computeMetrics(l: Pick<Line, "quote" | "fixed" | "material">) {
@@ -178,7 +180,7 @@ export default function IncentiveEntryClient() {
     const hi = searchFrom <= searchTo ? searchTo : searchFrom;
     let query = supabase
       .from("incentive_records")
-      .select("id, issue_date, company, region, site, contract, quote, fixed, material, remark")
+      .select("id, issue_date, company, region, site, elevator, contract, quote, fixed, material, remark")
       .gte("issue_date", lo)
       .lte("issue_date", hi)
       .order("issue_date", { ascending: true })
@@ -194,6 +196,7 @@ export default function IncentiveEntryClient() {
       company: r.company ?? "",
       region: r.region ?? "",
       site: r.site ?? "",
+      elevator: r.elevator ?? "",
       contract: r.contract ?? "",
       quote: Number(r.quote) || 0,
       fixed: Number(r.fixed) || 0,
@@ -211,6 +214,7 @@ export default function IncentiveEntryClient() {
       id: hit.id,
       existingId: hit.id,
       site: hit.site,
+      elevator: hit.elevator,
       contract: hit.contract,
       quote: hit.quote,
       fixed: hit.fixed,
@@ -260,6 +264,7 @@ export default function IncentiveEntryClient() {
           company: header.company,
           region: header.region,
           site: target.site.trim(),
+          elevator: target.elevator.trim(),
           contract: target.contract.trim(),
           quote: target.quote,
           fixed: target.fixed,
@@ -299,6 +304,7 @@ export default function IncentiveEntryClient() {
       company: header.company,
       region: header.region,
       site: l.site.trim(),
+      elevator: l.elevator.trim(),
       contract: l.contract.trim(),
       quote: l.quote,
       fixed: l.fixed,
@@ -491,6 +497,7 @@ export default function IncentiveEntryClient() {
                   <th className="px-2 py-1.5 text-center w-[50px]">회사</th>
                   <th className="px-2 py-1.5 text-center w-[60px]">지역</th>
                   <th className="px-2 py-1.5 text-left">현 장 명</th>
+                  <th className="px-2 py-1.5 text-center w-[70px]">호기</th>
                   <th className="px-2 py-1.5 text-left">교체 내역</th>
                   <th className="px-2 py-1.5 text-right w-[100px]">견적가</th>
                   <th className="px-2 py-1.5 text-right w-[100px]">확정가</th>
@@ -500,7 +507,7 @@ export default function IncentiveEntryClient() {
               </thead>
               <tbody>
                 {searchResults.length === 0 && (
-                  <tr><td colSpan={9} className="px-3 py-6 text-center text-gray-400 dark:text-gray-500">검색 결과가 없습니다.</td></tr>
+                  <tr><td colSpan={10} className="px-3 py-6 text-center text-gray-400 dark:text-gray-500">검색 결과가 없습니다.</td></tr>
                 )}
                 {searchResults.map(hit => {
                   const selected = selectedHitId === hit.id;
@@ -510,6 +517,7 @@ export default function IncentiveEntryClient() {
                       <td className="px-2 py-1.5 text-center text-gray-700 dark:text-gray-200">{hit.company}</td>
                       <td className="px-2 py-1.5 text-center text-gray-700 dark:text-gray-200">{hit.region}</td>
                       <td className="px-2 py-1.5 text-left text-gray-800 dark:text-gray-100">{hit.site}</td>
+                      <td className="px-2 py-1.5 text-center text-gray-700 dark:text-gray-200">{hit.elevator || "-"}</td>
                       <td className="px-2 py-1.5 text-left text-gray-700 dark:text-gray-200">{hit.contract || "-"}</td>
                       <td className="px-2 py-1.5 text-right text-gray-700 dark:text-gray-200">{fmtNum(hit.quote)}</td>
                       <td className="px-2 py-1.5 text-right text-gray-700 dark:text-gray-200">{fmtNum(hit.fixed)}</td>
@@ -571,7 +579,8 @@ export default function IncentiveEntryClient() {
             <thead className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200">
               <tr>
                 <th className="px-2 py-2 text-center font-semibold w-[40px]">#</th>
-                <th className="px-2 py-2 text-center font-semibold w-[240px]">현 장 명 *</th>
+                <th className="px-2 py-2 text-center font-semibold w-[220px]">현 장 명 *</th>
+                <th className="px-2 py-2 text-center font-semibold w-[90px]">호기</th>
                 <th className="px-2 py-2 text-center font-semibold w-[200px]">교체 내역</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">견적가</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">확정가</th>
@@ -595,6 +604,14 @@ export default function IncentiveEntryClient() {
                         value={l.site}
                         onChange={name => updateLine(l.id, { site: name })}
                         sites={sites}
+                      />
+                    </td>
+                    <td className="px-1.5 py-1">
+                      <input
+                        value={l.elevator}
+                        onChange={e => updateLine(l.id, { elevator: e.target.value })}
+                        placeholder="예) 1호기"
+                        className="w-full h-7 px-1 rounded border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
                       />
                     </td>
                     <td className="px-1.5 py-1">
@@ -663,7 +680,7 @@ export default function IncentiveEntryClient() {
             <tfoot>
               <tr className="border-t-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/70 font-semibold text-gray-800 dark:text-gray-100">
                 <td colSpan={2} className="px-2 py-2 text-right">합계 (유효 {validLines.length}건)</td>
-                <td></td>
+                <td colSpan={2}></td>
                 <td className="px-2 py-2 text-right">{fmtNum(total.d)}</td>
                 <td className="px-2 py-2 text-right">{fmtNum(total.e)}</td>
                 <td className="px-2 py-2 text-right">{fmtNum(total.f)}</td>

@@ -31,6 +31,7 @@ interface Row {
   company: string;
   region: string;
   site: string;
+  elevator: string;
   contract: string;
   quote: number;
   fixed: number;
@@ -97,7 +98,7 @@ export default function IncentiveClient() {
     setLoading(true);
     const { data, error } = await supabase
       .from("incentive_records")
-      .select("id, month, issue_date, company, region, site, contract, quote, fixed, material, manager, remark, sort_order")
+      .select("id, month, issue_date, company, region, site, elevator, contract, quote, fixed, material, manager, remark, sort_order")
       .gte("issue_date", lo)
       .lte("issue_date", hi)
       .order("issue_date", { ascending: true })
@@ -116,6 +117,7 @@ export default function IncentiveClient() {
       company: r.company ?? "",
       region: r.region ?? "",
       site: r.site ?? "",
+      elevator: r.elevator ?? "",
       contract: r.contract ?? "",
       quote: Number(r.quote) || 0,
       fixed: Number(r.fixed) || 0,
@@ -177,6 +179,7 @@ export default function IncentiveClient() {
         "회사": r.company,
         "지역": r.region,
         "현장명": r.site,
+        "호기": r.elevator,
         "교체내역": r.contract,
         "견적가": r.quote,
         "확정가": r.fixed,
@@ -194,6 +197,7 @@ export default function IncentiveClient() {
       "회사": "",
       "지역": "",
       "현장명": "합계",
+      "호기": "",
       "교체내역": "",
       "견적가": total.d,
       "확정가": total.e,
@@ -206,7 +210,7 @@ export default function IncentiveClient() {
     });
     const ws = XLSX.utils.json_to_sheet(rows);
     ws["!cols"] = [
-      { wch: 12 }, { wch: 6 }, { wch: 8 }, { wch: 26 }, { wch: 22 },
+      { wch: 12 }, { wch: 6 }, { wch: 8 }, { wch: 26 }, { wch: 14 }, { wch: 22 },
       { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 13 },
       { wch: 12 }, { wch: 10 }, { wch: 20 },
     ];
@@ -366,7 +370,8 @@ export default function IncentiveClient() {
                 <th className="px-2 py-2 text-center font-semibold w-[100px]">발행일</th>
                 <th className="px-2 py-2 text-center font-semibold w-[60px]">회사</th>
                 <th className="px-2 py-2 text-center font-semibold w-[70px]">지역</th>
-                <th className="px-2 py-2 text-center font-semibold w-[220px]">현 장 명</th>
+                <th className="px-2 py-2 text-center font-semibold w-[200px]">현 장 명</th>
+                <th className="px-2 py-2 text-center font-semibold w-[90px]">호기</th>
                 <th className="px-2 py-2 text-center font-semibold w-[200px]">교체 내역</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">견적가</th>
                 <th className="px-2 py-2 text-center font-semibold w-[110px]">확정가</th>
@@ -394,6 +399,7 @@ export default function IncentiveClient() {
                     <td className="px-2 py-1.5 text-center text-gray-700 dark:text-gray-200">{r.company || "-"}</td>
                     <td className="px-2 py-1.5 text-center text-gray-700 dark:text-gray-200">{r.region || "-"}</td>
                     <td className="px-2 py-1.5 text-left text-gray-800 dark:text-gray-100">{r.site || "-"}</td>
+                    <td className="px-2 py-1.5 text-center text-gray-700 dark:text-gray-200">{r.elevator || "-"}</td>
                     <td className="px-2 py-1.5 text-left text-gray-700 dark:text-gray-200">{r.contract || "-"}</td>
                     <td className="px-2 py-1.5 text-right text-gray-700 dark:text-gray-200">{fmtNum(r.quote)}</td>
                     <td className="px-2 py-1.5 text-right text-gray-700 dark:text-gray-200">{fmtNum(r.fixed)}</td>
@@ -409,7 +415,7 @@ export default function IncentiveClient() {
             </tbody>
             <tfoot className="sticky bottom-0 z-10">
               <tr className="border-t-2 border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-800 font-semibold text-gray-800 dark:text-gray-100 shadow-[0_-1px_0_rgba(0,0,0,0.05)]">
-                <td colSpan={5} className="px-2 py-2 text-right">합계</td>
+                <td colSpan={6} className="px-2 py-2 text-right">합계</td>
                 <td className="px-2 py-2 text-right">{fmtNum(total.d)}</td>
                 <td className="px-2 py-2 text-right">{fmtNum(total.e)}</td>
                 <td className="px-2 py-2 text-right">{fmtNum(total.f)}</td>
