@@ -15,6 +15,7 @@ interface TabsContextType {
   openTab: (href: string, label: string) => boolean;
   closeTab: (href: string) => void;
   setActive: (href: string) => void;
+  reorderTabs: (newTabs: Tab[]) => void;
   isLimitReached: boolean;
 }
 
@@ -27,6 +28,7 @@ const TabsContext = createContext<TabsContextType>({
   openTab: () => false,
   closeTab: () => {},
   setActive: () => {},
+  reorderTabs: () => {},
   isLimitReached: false,
 });
 
@@ -103,10 +105,14 @@ export function TabsProvider({ children }: { children: ReactNode }) {
     setActiveHref(href);
   }, []);
 
+  const reorderTabs = useCallback((newTabs: Tab[]) => {
+    setTabs(newTabs);
+  }, []);
+
   const isLimitReached = tabs.length >= MAX_TABS;
 
   return (
-    <TabsContext.Provider value={{ tabs, activeHref, openTab, closeTab, setActive, isLimitReached }}>
+    <TabsContext.Provider value={{ tabs, activeHref, openTab, closeTab, setActive, reorderTabs, isLimitReached }}>
       {children}
     </TabsContext.Provider>
   );
