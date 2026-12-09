@@ -13,6 +13,7 @@ import { useViewMode } from "@/context/ViewModeContext";
 import StockHistoryClient from "@/components/stock/StockHistoryClient";
 import PurchaseOrderBulkUploadModal from "@/components/purchase/PurchaseOrderBulkUploadModal";
 import { api, getErrorMessage } from "@/lib/api-client";
+import { supabase } from "@/lib/supabase";
 import { fmtNum, fmtNumOr } from "@/lib/format";
 import { isTkMaterial, TK_TEXT_CLASS } from "@/lib/material-style";
 import { extractOrderRef } from "@/lib/order-ref";
@@ -88,67 +89,112 @@ function inputCls() {
   return "px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-1 focus:ring-slate-400 bg-white dark:bg-gray-700";
 }
 
-// 자재명 자동완성 (API 검색)
-function MaterialAutocomplete({ value, onChange }: {
+// 자재명 자동완성 (Supabase 직접 검색)
+function MaterialAutocomplete({ value, onChange, width = "w-40" }: {
   value: string;
   onChange: (v: string) => void;
+  width?: string;
 }) {
   const [open, setOpen]       = useState(false);
-  const [results, setResults] = useState<{ name: string; id: string; alias: string | null }[]>([]);
-  const ref = useRef<HTMLDivElement>(null);
+  const [results, setResults] = useState<{ name: string; id: string; alias: string | null; model_no: string | null }[]>([]);
+  const [pos, setPos]         = useState<{ top: number; left: number; width: number } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const t = setTimeout(async () => {
-      if (!value.trim()) { setResults([]); return; }
+      const q = value.trim();
+      if (!q) { setResults([]); setOpen(false); return; }
       try {
-        const data = await api.get<{ name: string; id: string; alias?: string | null }[]>(`/api/materials?q=${encodeURIComponent(value)}`);
-        setResults(data.slice(0, 10).map(m => ({
-          name: m.name, id: m.id, alias: m.alias ?? null,
+        const { data } = await supabase
+          .from("materials")
+          .select("id, name, alias, model_no")
+          .or(`name.ilike.%${q}%,id.ilike.%${q}%,alias.ilike.%${q}%,model_no.ilike.%${q}%`)
+          .eq("is_active", true)
+          .order("name")
+          .limit(15);
+        setResults((data ?? []).map((m: { id: string; name: string; alias: string | null; model_no: string | null }) => ({
+          id: m.id, name: m.name, alias: m.alias ?? null, model_no: m.model_no ?? null,
         })));
         setOpen(true);
       } catch { setResults([]); setOpen(false); }
-    }, value.trim() ? 150 : 0);
+    }, 200);
     return () => clearTimeout(t);
   }, [value]);
 
+  // 드롭다운 위치 갱신
   useEffect(() => {
+    if (!open) { setPos(null); return; }
+    const update = () => {
+      const el = inputRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setPos({ top: r.bottom + 2, left: r.left, width: Math.max(r.width, 280) });
+    };
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => { window.removeEventListener("scroll", update, true); window.removeEventListener("resize", update); };
+  }, [open]);
+
+  // 외부 클릭 시 닫기
+  useEffect(() => {
+    if (!open) return;
     function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!inputRef.current?.contains(target) && !document.getElementById("mat-autocomplete-drop")?.contains(target)) {
+        setOpen(false);
+      }
     }
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, []);
+  }, [open]);
 
   return (
-    <div ref={ref} className="relative">
-      <input
-        type="text"
-        lang="ko"
-        placeholder="자재명·코드·규격·별칭"
-        value={value}
-        onChange={e => { onChange(e.target.value); }}
-        onFocus={() => results.length > 0 && setOpen(true)}
-        className={`${inputCls()} w-40`}
-      />
-      {open && results.length > 0 && (
-        <ul className="absolute z-50 top-full left-0 mt-1 w-72 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg max-h-52 overflow-y-auto">
-          {results.map((m, i) => (
-            <li key={i}>
-              <button
-                type="button"
-                onMouseDown={e => e.preventDefault()}
-                onClick={() => { onChange(m.name); setOpen(false); }}
-                className="w-full text-left px-3 py-2 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors"
-              >
-                <span className="text-xs font-medium text-gray-800 dark:text-gray-200">{m.name}</span>
-                <span className="text-[10px] text-gray-400 dark:text-gray-500 ml-2 font-mono">{m.id}</span>
-                {m.alias && <span className="text-[10px] text-gray-400 dark:text-gray-500 ml-1">({m.alias})</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
+    <>
+      <div className="relative">
+        <input
+          ref={inputRef}
+          type="text"
+          lang="ko"
+          placeholder="자재명·코드·규격·별칭"
+          value={value}
+          onChange={e => { onChange(e.target.value); }}
+          onFocus={() => results.length > 0 && setOpen(true)}
+          onKeyDown={e => {
+            if (e.key === "Escape") setOpen(false);
+            if (e.key === "Enter" && results.length > 0 && open) {
+              onChange(results[0].name); setOpen(false);
+            }
+          }}
+          className={`${inputCls()} ${width}`}
+        />
+        {value && (
+          <button type="button" onClick={() => { onChange(""); setOpen(false); }}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500 text-sm">×</button>
+        )}
+      </div>
+      {open && pos && results.length > 0 && (
+        <div id="mat-autocomplete-drop" style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.width, zIndex: 9999 }}>
+          <ul className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-xl overflow-y-auto max-h-60">
+            {results.map((m, i) => (
+              <li key={i}>
+                <button
+                  type="button"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => { onChange(m.name); setOpen(false); }}
+                  className={`w-full text-left px-3 py-2 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition-colors ${m.name === value ? "bg-indigo-50/50 dark:bg-indigo-900/20" : ""}`}
+                >
+                  <span className="text-xs font-medium text-gray-800 dark:text-gray-200">{m.name}</span>
+                  <span className="text-[10px] text-gray-400 dark:text-gray-500 ml-2 font-mono">{m.id}</span>
+                  {m.alias && <span className="text-[10px] text-indigo-400 dark:text-indigo-500 ml-1">({m.alias})</span>}
+                  {m.model_no && <span className="text-[10px] text-gray-400 dark:text-gray-500 ml-1">{m.model_no}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -1177,8 +1223,11 @@ export default function RequestsClient({ initialRequests, initialOrders, initial
               placeholder="거래처"
               width="w-36"
             />
-            <input type="text" lang="ko" placeholder="자재명·코드·규격" value={ordDraft.material}
-              onChange={e => setOrdDraft(p => ({...p, material: e.target.value}))} className={`${inputCls()} w-32`} />
+            <MaterialAutocomplete
+              value={ordDraft.material}
+              onChange={v => setOrdDraft(p => ({...p, material: v}))}
+              width="w-36"
+            />
             <Autocomplete
               value={ordDraft.requesterName}
               onChange={v => setOrdDraft(p => ({...p, requesterName: v}))}
