@@ -1112,12 +1112,13 @@ function InboundRefPopup({
   useEffect(() => {
     // 안전장치: type='입고' 후보 중에서 이미 출고에 참조된 입고는 제외.
     // 출고 transaction의 note에 '입고 #N' 또는 옛 형식 '입고#N' 패턴이 있으면 매칭.
-    Promise.all([
-      api.get<TransactionRecord[]>("/api/transactions?type=입고"),
-      supabase.from("transactions").select("note").eq("type", "출고").ilike("note", "%입고%"),
-      api.get<{ id: string; modelNo: string | null; referenceImageUrl1?: string | null; referenceImageUrl2?: string | null; opinionImageUrl?: string | null }[]>("/api/materials"),
-    ]).then(async ([inboundRecords, txRes, matList]) => {
-      // 규격·이미지 맵 구성
+    // 출고 notes는 1000건 초과 시 누락 방지를 위해 전량 페이지 조회.
+    async function loadAll() {
+      const [inboundRecords, matList] = await Promise.all([
+        api.get<TransactionRecord[]>("/api/transactions?type=입고"),
+        api.get<{ id: string; modelNo: string | null; referenceImageUrl1?: string | null; referenceImageUrl2?: string | null; opinionImageUrl?: string | null }[]>("/api/materials"),
+      ]);
+
       const specMap = new Map<string, string>();
       const imgMap  = new Map<string, string[]>();
       matList.forEach(m => {
@@ -1128,17 +1129,31 @@ function InboundRefPopup({
       setMatSpecMap(specMap);
       setMatImgMap(imgMap);
 
+      // 출고 notes 전량 조회 (Supabase PostgREST 1000건 제한 회피)
+      const PAGE = 1000;
       const matchedIds = new Set<number>();
       const re = /입고\s*#(\d+)/g;
-      for (const t of (txRes.data ?? []) as { note: string | null }[]) {
-        if (!t.note) continue;
-        let m: RegExpExecArray | null;
-        while ((m = re.exec(t.note)) !== null) {
-          const id = Number(m[1]);
-          if (id) matchedIds.add(id);
+      for (let off = 0; ; off += PAGE) {
+        const { data, error } = await supabase
+          .from("transactions")
+          .select("note")
+          .eq("type", "출고")
+          .ilike("note", "%입고%")
+          .range(off, off + PAGE - 1);
+        if (error || !data || data.length === 0) break;
+        for (const t of data as { note: string | null }[]) {
+          if (!t.note) continue;
+          let m: RegExpExecArray | null;
+          re.lastIndex = 0;
+          while ((m = re.exec(t.note)) !== null) {
+            const id = Number(m[1]);
+            if (id) matchedIds.add(id);
+          }
         }
+        if (data.length < PAGE) break;
       }
-      const remaining = inboundRecords.filter(r => !matchedIds.has(r.id)).slice(0, 200);
+
+      const remaining = inboundRecords.filter(r => !matchedIds.has(r.id));
       setRecords(remaining);
 
       // 남은 입고들의 note에서 "발주 #N" → orderId 추출 → purchase_order_lines 일괄 조회
@@ -1160,7 +1175,8 @@ function InboundRefPopup({
         }
         setOrderRefMap(map);
       }
-    }).catch(() => setRecords([]));
+    }
+    loadAll().catch(() => setRecords([]));
   }, []);
   function refForRecord(t: TransactionRecord): string {
     const m = t.note?.match(/발주\s*#(\d+)/);
