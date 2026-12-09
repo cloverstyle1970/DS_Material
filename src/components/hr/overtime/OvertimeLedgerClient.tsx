@@ -7,6 +7,7 @@ import { useAuth, isAdmin, hasMenuPermission } from "@/context/AuthContext";
 import { useViewMode } from "@/context/ViewModeContext";
 import { supabase } from "@/lib/supabase";
 import { useSiteKeywordMap } from "@/lib/useSiteKeywordMap";
+import SiteAutocompleteInput from "@/components/common/SiteAutocompleteInput";
 import { calcOvertimeResult, detectHoliday, dayOfWeekKr, OvertimeResult } from "./overtimeCalc";
 import { notifyOvertimeApprovalRequest, notifyOvertimeApproved, notifyOvertimeRejected } from "./overtimeNotify";
 
@@ -1087,9 +1088,13 @@ export default function OvertimeLedgerClient() {
                       <tr style={{ borderBottom: bdr }}>
                         <td data-label="true" style={{ ...labelCell, borderBottom: "none", height: "10mm" }}>현 장 명</td>
                         <td style={{ borderRight: bdr, padding: "0 2mm", verticalAlign: "middle" }}>
-                          <input style={iCell} value={f.site_name}
+                          <SiteAutocompleteInput
+                            style={iCell}
+                            value={f.site_name}
                             readOnly={isReadOnly}
-                            onChange={e => sf({ site_name: e.target.value })} placeholder="현장명 입력" />
+                            onChange={v => sf({ site_name: v })}
+                            placeholder="현장명 입력"
+                          />
                         </td>
                         <td data-label="true" style={{ ...labelCell, borderBottom: "none" }}>작업지시자</td>
                         <td style={{ verticalAlign: "middle", padding: "0 2mm" }}>

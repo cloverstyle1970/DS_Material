@@ -9,6 +9,7 @@ import ElevatorPicker from "@/components/common/ElevatorPicker";
 import DraggableModal from "@/components/common/DraggableModal";
 import { useViewMode } from "@/context/ViewModeContext";
 import { formatPhone } from "@/lib/input-format";
+import SiteAutocompleteInput from "@/components/common/SiteAutocompleteInput";
 
 export interface ConstructionRequest {
   id: number;
@@ -324,28 +325,12 @@ export default function ConstructionRequestClient() {
               <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">현장명 <span className="text-red-500">*</span></label>
-                  <input
-                    type="text"
+                  <SiteAutocompleteInput
                     value={siteName}
-                    onChange={e => setSiteName(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === "Enter" && siteName.trim()) {
-                        const matched = sites.filter(s => s.name.toLowerCase().includes(siteName.toLowerCase()) || (s.search_keywords?.toLowerCase().includes(siteName.toLowerCase()) ?? false));
-                        if (matched.length === 1) {
-                          e.preventDefault();
-                          setSiteName(matched[0].name);
-                          e.currentTarget.blur();
-                        }
-                      }
-                    }}
-                    lang="ko"
+                    onChange={v => setSiteName(v)}
                     placeholder="현장명을 입력하거나 검색하세요"
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                    list="sites-list"
                   />
-                  <datalist id="sites-list">
-                    {sites.map(s => <option key={s.id} value={s.name} />)}
-                  </datalist>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">현장구분</label>

@@ -8,6 +8,7 @@ import { useAuth, isAdmin, hasMenuPermission } from "@/context/AuthContext";
 import { useReloadOnActivate } from "@/context/TabActivationContext";
 import { fmtNum } from "@/lib/format";
 import { useSiteKeywordMap } from "@/lib/useSiteKeywordMap";
+import SiteAutocompleteInput from "@/components/common/SiteAutocompleteInput";
 
 const MENU_HREF = "/accounting/incentive";
 
@@ -313,10 +314,9 @@ export default function IncentiveClient() {
 
           <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 ml-3 mr-1 w-10">현장</span>
           <div className="relative">
-            <input
-              type="search"
+            <SiteAutocompleteInput
               value={siteQuery}
-              onChange={e => setSiteQuery(e.target.value)}
+              onChange={v => setSiteQuery(v)}
               placeholder="현장명 검색"
               className="h-8 pl-7 pr-6 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-xs text-gray-800 dark:text-gray-100 w-[240px] focus:outline-none focus:ring-1 focus:ring-blue-400"
             />

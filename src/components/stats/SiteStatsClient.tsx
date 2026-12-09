@@ -10,6 +10,7 @@ import { useReloadOnActivate } from "@/context/TabActivationContext";
 import { useViewMode } from "@/context/ViewModeContext";
 import { isTkMaterial } from "@/lib/material-style";
 import { useSiteKeywordMap, matchSiteKeyword } from "@/lib/useSiteKeywordMap";
+import SiteAutocompleteInput from "@/components/common/SiteAutocompleteInput";
 
 interface Transaction {
   id: number;
@@ -368,18 +369,17 @@ export default function SiteStatsClient() {
           </div>
           {/* 현장 필터 (입력 + 자동완성) */}
           <div className="relative flex items-center">
-            <input type="text" lang="ko" list="site-stats-options"
-              value={selectedSite} onChange={e => setSelectedSite(e.target.value)}
+            <SiteAutocompleteInput
+              value={selectedSite}
+              onChange={v => setSelectedSite(v)}
               placeholder="전체 현장 (입력하여 검색)"
-              className="w-56 px-3 py-2 pr-7 rounded-lg border border-gray-200 dark:border-gray-600 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400" />
+              className="w-56 px-3 py-2 pr-7 rounded-lg border border-gray-200 dark:border-gray-600 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            />
             {selectedSite && (
               <button type="button" onClick={() => setSelectedSite("")}
                 aria-label="현장 필터 초기화"
                 className="absolute right-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-lg leading-none">×</button>
             )}
-            <datalist id="site-stats-options">
-              {sites.map(s => <option key={s.id} value={s.name} />)}
-            </datalist>
           </div>
           <div className="flex items-center gap-2 ml-auto">
             {canDownload && (

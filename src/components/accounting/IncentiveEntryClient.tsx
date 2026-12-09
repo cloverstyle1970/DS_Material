@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth, isAdmin, hasMenuPermission } from "@/context/AuthContext";
 import { fmtNum, parseNum } from "@/lib/format";
+import SiteAutocompleteInput from "@/components/common/SiteAutocompleteInput";
 
 const MENU_HREF = "/accounting/incentive";
 
@@ -461,10 +462,10 @@ export default function IncentiveEntryClient() {
 
             <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 ml-3 w-10">현장</span>
             <div className="relative">
-              <input
-                type="search"
+              <SiteAutocompleteInput
                 value={searchSite}
-                onChange={e => setSearchSite(e.target.value)}
+                onChange={v => setSearchSite(v)}
+                onSelect={() => runSearch()}
                 onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); runSearch(); } }}
                 placeholder="현장명 검색"
                 className="h-8 pl-7 pr-6 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-xs text-gray-800 dark:text-gray-100 w-[240px]"

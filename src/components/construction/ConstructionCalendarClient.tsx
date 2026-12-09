@@ -12,6 +12,7 @@ import { useViewMode } from "@/context/ViewModeContext";
 import { getHolidaysForYear } from "@/lib/korean-holidays";
 import { formatPhone } from "@/lib/input-format";
 import { useSiteKeywordMap } from "@/lib/useSiteKeywordMap";
+import SiteAutocompleteInput from "@/components/common/SiteAutocompleteInput";
 
 export interface ConstructionSchedule {
   id: number;
@@ -82,7 +83,6 @@ function CalendarContent() {
 
   // 현장명 검색 (인라인)
   const [siteSearchInput, setSiteSearchInput] = useState("");
-  const [siteSearchKeyword, setSiteSearchKeyword] = useState("");
   const siteKeywordMap = useSiteKeywordMap();
 
   // 연간일정 관리 모달
@@ -402,32 +402,16 @@ function CalendarContent() {
             ))}
           </div>
           <div className="flex items-center gap-1">
-            <input
-              type="text"
+            <SiteAutocompleteInput
               value={siteSearchInput}
-              onChange={e => setSiteSearchInput(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  setSiteSearchKeyword(siteSearchInput.trim());
-                }
-              }}
-              list="header-sites-list"
+              onChange={v => setSiteSearchInput(v)}
               placeholder="현장명 검색 (예: 파크)"
               className="w-40 px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
             />
-            <datalist id="header-sites-list">{sites.map(s => <option key={s.id} value={s.name} />)}</datalist>
-            <button
-              type="button"
-              onClick={() => setSiteSearchKeyword(siteSearchInput.trim())}
-              className="px-3 py-1.5 bg-slate-600 text-white text-xs font-semibold rounded hover:bg-slate-700 transition-colors"
-            >
-              검색
-            </button>
-            {siteSearchKeyword && (
+            {siteSearchInput && (
               <button
                 type="button"
-                onClick={() => { setSiteSearchInput(""); setSiteSearchKeyword(""); }}
+                onClick={() => setSiteSearchInput("")}
                 className="px-2 py-1.5 text-xs text-gray-500 dark:text-gray-300 hover:text-red-500"
                 title="검색 초기화"
               >
@@ -475,8 +459,8 @@ function CalendarContent() {
 
             const daySchedules = schedules.filter(s => {
               if (s.startDate > cell.dateStr || s.endDate < cell.dateStr) return false;
-              if (siteSearchKeyword) {
-                const q = siteSearchKeyword.trim().toLowerCase();
+              if (siteSearchInput) {
+                const q = siteSearchInput.trim().toLowerCase();
                 const siteLc = s.siteName.trim().toLowerCase();
                 if (!siteLc.includes(q) && !(siteKeywordMap.get(siteLc) ?? "").includes(q)) return false;
               }
