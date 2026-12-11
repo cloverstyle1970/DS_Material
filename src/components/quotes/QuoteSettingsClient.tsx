@@ -13,6 +13,7 @@ interface Settings {
   indirect_labor_rate: number;
   overhead_rate: number;
   profit_rate: number;
+  truncate_unit: number;
 }
 
 const EMPTY: Settings = {
@@ -20,6 +21,7 @@ const EMPTY: Settings = {
   indirect_labor_rate: 8,
   overhead_rate: 10,
   profit_rate: 8,
+  truncate_unit: 1000,
 };
 
 export default function QuoteSettingsClient() {
@@ -33,7 +35,7 @@ export default function QuoteSettingsClient() {
     (async () => {
       const { data, error } = await supabase
         .from("quote_settings")
-        .select("default_direct_labor, indirect_labor_rate, overhead_rate, profit_rate")
+        .select("default_direct_labor, indirect_labor_rate, overhead_rate, profit_rate, truncate_unit")
         .eq("id", 1).single();
       if (data) {
         setS({
@@ -41,6 +43,7 @@ export default function QuoteSettingsClient() {
           indirect_labor_rate:  Number(data.indirect_labor_rate ?? 8),
           overhead_rate:        Number(data.overhead_rate ?? 10),
           profit_rate:          Number(data.profit_rate ?? 8),
+          truncate_unit:        Number(data.truncate_unit ?? 1000),
         });
       } else if (error) {
         setMessage({ type: "error", text: `로드 실패: ${error.message}` });
@@ -79,6 +82,7 @@ export default function QuoteSettingsClient() {
         indirect_labor_rate:  s.indirect_labor_rate,
         overhead_rate:        s.overhead_rate,
         profit_rate:          s.profit_rate,
+        truncate_unit:        s.truncate_unit,
         updated_at: new Date().toISOString(),
       }).eq("id", 1);
       if (error) throw error;
@@ -148,6 +152,14 @@ export default function QuoteSettingsClient() {
                     }}
                     className={inputCls + " text-right tabular-nums"} />
                   <div className="text-[11px] text-gray-500 mt-1">(인건비 + 일반관리비) × 이 비율</div>
+                </div>
+                <div>
+                  <label className={labelCls}>절사 단위 (원)</label>
+                  <input type="text" inputMode="numeric"
+                    value={s.truncate_unit === 0 ? "" : fmtNum(s.truncate_unit)}
+                    onChange={e => patch({ truncate_unit: parseNum(e.target.value) })}
+                    placeholder="1000" className={inputCls + " text-right tabular-nums"} />
+                  <div className="text-[11px] text-gray-500 mt-1">합계 소수단위 절사. 예: 1000 → 끝 3자리 절사, 100 → 끝 2자리 절사</div>
                 </div>
               </div>
             </div>

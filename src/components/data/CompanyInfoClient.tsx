@@ -20,7 +20,9 @@ interface CompanyInfo {
   company_name: string;
   company_biz_no: string;
   company_address: string;
+  company_address_branch: string;
   company_phone: string;
+  company_fax: string;
   company_email: string;
   company_ceo: string;
   company_stamp_url: string;
@@ -31,7 +33,9 @@ const EMPTY: CompanyInfo = {
   company_name: "",
   company_biz_no: "",
   company_address: "",
+  company_address_branch: "",
   company_phone: "",
+  company_fax: "",
   company_email: "",
   company_ceo: "",
   company_stamp_url: "",
@@ -54,14 +58,16 @@ export default function CompanyInfoClient() {
     (async () => {
       const { data, error } = await supabase
         .from("quote_settings")
-        .select("company_name, company_biz_no, company_address, company_phone, company_email, company_ceo, company_stamp_url, company_logo_url")
+        .select("company_name, company_biz_no, company_address, company_address_branch, company_phone, company_fax, company_email, company_ceo, company_stamp_url, company_logo_url")
         .eq("id", 1).single();
       if (data) {
         setInfo({
           company_name:    data.company_name    ?? "",
           company_biz_no:  data.company_biz_no  ?? "",
           company_address: data.company_address ?? "",
+          company_address_branch: data.company_address_branch ?? "",
           company_phone:   data.company_phone   ?? "",
+          company_fax:     data.company_fax     ?? "",
           company_email:   data.company_email   ?? "",
           company_ceo:     data.company_ceo     ?? "",
           company_stamp_url: data.company_stamp_url ?? "",
@@ -104,7 +110,9 @@ export default function CompanyInfoClient() {
         company_name:    info.company_name    || null,
         company_biz_no:  info.company_biz_no  || null,
         company_address: info.company_address || null,
+        company_address_branch: info.company_address_branch || null,
         company_phone:   info.company_phone   || null,
+        company_fax:     info.company_fax     || null,
         company_email:   info.company_email   || null,
         company_ceo:     info.company_ceo     || null,
         company_stamp_url: stampUrl || null,
@@ -154,15 +162,29 @@ export default function CompanyInfoClient() {
                     placeholder="000-00-00000" className={inputCls + " font-mono"} />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className={labelCls}>주소</label>
+                  <label className={labelCls}>본사 주소</label>
                   <input type="text" lang="ko" value={info.company_address}
                     onChange={e => patch({ company_address: e.target.value })} className={inputCls} />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className={labelCls}>지점 주소 (파주) <span className="text-[10px] text-gray-400 font-normal">— 견적서 양식 "파주" 행에 표시</span></label>
+                  <input type="text" lang="ko" value={info.company_address_branch}
+                    onChange={e => patch({ company_address_branch: e.target.value })}
+                    placeholder="예: 경기도 파주시 경의로 1240번길 30 (더운정퍼스트) 805호"
+                    className={inputCls} />
                 </div>
                 <div>
                   <label className={labelCls}>전화번호</label>
                   <input type="tel" value={info.company_phone}
                     onChange={e => patch({ company_phone: formatPhone(e.target.value) })}
                     placeholder="02-000-0000 또는 010-0000-0000" inputMode="tel" maxLength={14}
+                    className={inputCls + " font-mono"} />
+                </div>
+                <div>
+                  <label className={labelCls}>팩스번호</label>
+                  <input type="tel" value={info.company_fax}
+                    onChange={e => patch({ company_fax: formatPhone(e.target.value) })}
+                    placeholder="031-000-0000" inputMode="tel" maxLength={14}
                     className={inputCls + " font-mono"} />
                 </div>
                 <div>

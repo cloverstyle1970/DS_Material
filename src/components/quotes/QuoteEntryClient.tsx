@@ -34,6 +34,7 @@ interface QuoteSettings {
   indirect_labor_rate: number;
   overhead_rate: number;
   profit_rate: number;
+  truncate_unit: number;
 }
 
 interface SiteOption {
@@ -116,17 +117,21 @@ interface LaborLine {
   standard_id: number | null;  // 선택된 공수 항목 (NULL = 자유 입력)
   major_id: number | null;     // 연쇄 선택 UI 상태 (대분류)
   mid_id: number | null;       // 연쇄 선택 UI 상태 (중분류)
-  work_name: string;           // 작업명 스냅샷 (대·중·상세 조합)
-  man_days: number;            // 공수
+  work_name: string;           // 작업명 스냅샷 (대·중·상세 조합 or 직접입력)
+  man_days: number;            // 공수/식 값
+  unit?: string;               // "공" | "식" | "일" | "월" 등 (기본 "공")
   remark: string;
   elevator_name: string;
+  custom_input?: boolean;      // true = 분류 드롭다운 대신 작업명 직접 입력
 }
 function newLaborLine(seed: Partial<LaborLine> = {}): LaborLine {
   return {
     key: crypto.randomUUID(),
     standard_id: null, major_id: null, mid_id: null,
     work_name: "", man_days: 0,
+    unit: "공",
     remark: "", elevator_name: "",
+    custom_input: true,  // 신규 라인 기본값: 직접입력 모드
     ...seed,
   };
 }
@@ -294,6 +299,9 @@ function QuoteEntryInner() {
   // 미리보기 (출력물)
   const [previewOpen, setPreviewOpen] = useState(false);
   const [company, setCompany] = useState<QuotePrintCompany | null>(null);
+  // 우측 상시 미리보기 — 패널 폭에 맞춰 zoom 동적 조정 (브라우저 리사이즈 반응형)
+  const previewPanelRef = useRef<HTMLDivElement>(null);
+  const [previewZoom, setPreviewZoom] = useState(0.85);
 
   // ============================================================
   // 초기 로드
@@ -316,6 +324,9 @@ function QuoteEntryInner() {
           company_email:   data.company_email   ?? null,
           company_ceo:     data.company_ceo     ?? null,
           company_stamp_url: data.company_stamp_url ?? null,
+          company_logo_url:  data.company_logo_url  ?? null,
+          company_address_branch: data.company_address_branch ?? null,
+          company_fax:     data.company_fax     ?? null,
         });
       }
     })();
@@ -610,10 +621,13 @@ function QuoteEntryInner() {
 
   const subBeforeTrunc = materialSubtotal + laborSubtotal + overhead + profit;
   const isMaterialOnly = laborSubtotal === 0 && overhead === 0 && profit === 0;
+  // settings 가 아직 로드되지 않았으면 null → 자동 계산 skip (로드 완료 후 재계산)
+  const truncateUnit = settings?.truncate_unit ?? null;
   useEffect(() => {
     if (truncateManual) return;
-    setTruncateAmount(isMaterialOnly ? 0 : subBeforeTrunc % 1000);
-  }, [subBeforeTrunc, isMaterialOnly, truncateManual]);
+    if (truncateUnit == null) return;
+    setTruncateAmount(isMaterialOnly || truncateUnit <= 0 ? 0 : subBeforeTrunc % truncateUnit);
+  }, [subBeforeTrunc, isMaterialOnly, truncateManual, truncateUnit]);
 
   const totalAmount = subBeforeTrunc - truncateAmount;
   // Nego 확정가가 있으면 부가세·합계는 그 금액 기준
@@ -748,6 +762,23 @@ function QuoteEntryInner() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteName]);
+
+  // 우측 미리보기 — 패널 폭에 맞춰 zoom 자동 조정 (A4=210mm≈794px @96dpi)
+  useEffect(() => {
+    const el = previewPanelRef.current;
+    if (!el) return;
+    const A4_PX = 794;
+    const update = () => {
+      const w = el.clientWidth;
+      if (w <= 0) return;
+      const z = Math.min(1, Math.max(0.3, w / A4_PX));
+      setPreviewZoom(z);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // ============================================================
   // 저장
@@ -990,6 +1021,69 @@ function QuoteEntryInner() {
     return <div className="p-12 text-center text-sm text-red-500">{editLoadError}</div>;
   }
 
+  const previewQuote = (
+    <QuotePrintPaper
+      preview={!isEditMode || !editQuoteNo}
+      header={{
+        quote_no:           isEditMode && editQuoteNo ? editQuoteNo : "(저장 전 미리보기)",
+        quote_date:         quoteDate,
+        site_name:          siteName || null,
+        elevator_name:      (() => {
+          const elevSet = Array.from(new Set(rows.filter(r => r.material_id || r.material_name.trim()).map(r => r.elevator_name.trim()).filter(Boolean)));
+          return elevSet.length === 0 ? null : elevSet.join(", ");
+        })(),
+        work_title:         workTitle || null,
+        customer_name:      customerName || null,
+        customer_phone:     null,
+        material_subtotal:  materialSubtotal,
+        direct_labor:       directLabor,
+        indirect_labor:     indirectLabor,
+        indirect_labor_rate: indirectRate,
+        overhead,
+        overhead_rate:       overheadRate,
+        profit,
+        profit_rate:         profitRate,
+        truncate_amount:     truncateAmount,
+        total_amount:        totalAmount,
+        note:                note || null,
+        labor_mode:          laborMode,
+        labor_manhours:      effectiveManhours,
+        labor_unit_price:    laborUnitPrice,
+        vat_included:        vatIncluded,
+        show_spec:           showSpec,
+        show_revisions:      showRevisions,
+        nego_amount:         negoAmount,
+      }}
+      revisionNotes={revisionNotes.filter(n => n.content.trim()).map(n => ({ revised_date: n.revised_date, content: n.content.trim() }))}
+      laborLines={laborEnabled
+        ? laborLines.filter(l => l.work_name.trim()).map(l => ({
+            work_name: l.work_name.trim(),
+            man_days: l.man_days || 0,
+            unit_price: laborUnitPrice,
+            amount: Math.round((l.man_days || 0) * laborUnitPrice),
+          }))
+        : []}
+      items={rows
+        .filter(r => r.material_id || r.material_name.trim())
+        .map((r, i) => ({
+          id: i,
+          material_id: r.material_id || null,
+          material_name: r.material_name,
+          spec: r.spec || null,
+          unit: r.unit || null,
+          qty: r.qty,
+          unit_price: r.unit_price,
+          amount: r.qty * r.unit_price,
+          elevator_name: r.elevator_name || null,
+          remark: r.remark || null,
+          opinion_text: r.opinion_text || null,
+          opinion_image_url: r.opinion_image_url || null,
+        }))
+      }
+      company={company}
+    />
+  );
+
   return (
     <div className="min-h-full bg-gray-50 dark:bg-gray-900">
       <div className={`bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 ${isMobile ? "px-4 py-3" : "px-6 py-4"}`}>
@@ -1021,7 +1115,8 @@ function QuoteEntryInner() {
         {elevatorOptions.map(e => <option key={e} value={e} />)}
       </datalist>
 
-      <div className={`space-y-4 max-w-[1600px] ${isMobile ? "p-3" : "p-6"}`}>
+      <div className={`flex gap-4 items-start max-w-[2400px] mx-auto ${isMobile ? "p-3" : "p-6"}`}>
+      <div className="flex-1 min-w-0 space-y-4">
         {/* 견적 정보 */}
         <div className={sectionCls}>
           <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100 mb-3">📋 견적 정보</h2>
@@ -1041,12 +1136,7 @@ function QuoteEntryInner() {
             </div>
             <div>
               <label className={labelCls}>견적신청자 <span className="text-[10px] text-gray-400">(사원 검색/직접입력{sourceRequestId ? " · 요청목록 자동" : ""})</span></label>
-              <input type="text" value={customerName} onChange={e => setCustomerName(e.target.value)} lang="ko" list="quote-requester-opts" className={inputCls} />
-              <datalist id="quote-requester-opts">
-                {employees.map(emp => (
-                  <option key={emp.id} value={emp.name}>{[emp.dept, emp.team].filter(Boolean).join(" / ")}</option>
-                ))}
-              </datalist>
+              <RequesterInlineSearch value={customerName} onChange={setCustomerName} employees={employees} inputCls={inputCls} />
             </div>
             <div className="lg:col-span-2">
               <label className={labelCls}>작업명</label>
@@ -1369,10 +1459,11 @@ function QuoteEntryInner() {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                      <th className="px-1 py-1 text-left font-semibold" style={{ width: 150 }}>대분류</th>
+                      <th className="px-1 py-1 text-center font-semibold" style={{ width: 60 }}>직접입력</th>
+                      <th className="px-1 py-1 text-left font-semibold" style={{ width: 150 }}>대분류 / 작업명</th>
                       <th className="px-1 py-1 text-left font-semibold" style={{ width: 130 }}>중분류</th>
                       <th className="px-1 py-1 text-left font-semibold" style={{ minWidth: 160 }}>항목 (상세 · 공수)</th>
-                      <th className="px-1 py-1 text-right font-semibold" style={{ width: 60 }}>공수</th>
+                      <th className="px-1 py-1 text-right font-semibold" style={{ width: 120 }}>공수 · 단위</th>
                       <th className="px-1 py-1 text-right font-semibold" style={{ width: 100 }}>금액</th>
                       <th className="px-1 py-1 text-left font-semibold" style={{ width: 80 }}>호기</th>
                       <th className="px-1 py-1 text-left font-semibold">비고</th>
@@ -1387,6 +1478,25 @@ function QuoteEntryInner() {
                       const selCls = "w-full px-1 py-1 text-xs text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-300 disabled:opacity-50";
                       return (
                         <tr key={l.key} className="border-b border-gray-100 dark:border-gray-700/50">
+                          <td className="px-1 py-0.5 text-center">
+                            <input type="checkbox" checked={!!l.custom_input}
+                              onChange={e => patchLine(l.key, {
+                                custom_input: e.target.checked,
+                                work_name: "", man_days: 0,
+                                major_id: null, mid_id: null, standard_id: null,
+                              })}
+                              className="accent-blue-500"
+                              title="체크 시 작업명을 직접 입력합니다" />
+                          </td>
+                          {l.custom_input ? (
+                            <td colSpan={3} className="px-1 py-0.5">
+                              <input type="text" value={l.work_name}
+                                onChange={e => patchLine(l.key, { work_name: e.target.value })}
+                                placeholder="작업 내용 직접 입력"
+                                className={cellInput + " border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700"} />
+                            </td>
+                          ) : (
+                          <>
                           <td className="px-1 py-0.5">
                             <select value={l.major_id ?? ""} onChange={e => selectLineMajor(l.key, e.target.value ? Number(e.target.value) : null)} className={selCls}>
                               <option value="">대분류</option>
@@ -1409,12 +1519,24 @@ function QuoteEntryInner() {
                               ))}
                             </select>
                           </td>
+                          </>
+                          )}
                           <td className="px-1 py-0.5">
-                            <input type="text" inputMode="decimal"
-                              value={l.man_days === 0 ? "" : String(l.man_days)}
-                              onChange={e => patchLine(l.key, { man_days: parseDecimal(e.target.value) })}
-                              placeholder="0"
-                              className={cellInput + " text-right tabular-nums"} />
+                            <div className="flex items-center gap-1">
+                              <input type="text" inputMode="decimal"
+                                value={l.man_days === 0 ? "" : String(l.man_days)}
+                                onChange={e => patchLine(l.key, { man_days: parseDecimal(e.target.value) })}
+                                placeholder="0"
+                                className={cellInput + " text-right tabular-nums flex-1 min-w-0 border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700"} />
+                              {!l.custom_input && (
+                                <select value={l.unit ?? "공"}
+                                  onChange={e => patchLine(l.key, { unit: e.target.value })}
+                                  className="text-xs px-1 py-0.5 border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shrink-0">
+                                  <option value="공">공</option>
+                                  <option value="식">식</option>
+                                </select>
+                              )}
+                            </div>
                           </td>
                           <td className="px-1 py-0.5 text-right tabular-nums text-gray-700 dark:text-gray-200">{fmtNum(lineAmount)}</td>
                           <td className="px-1 py-0.5">
@@ -1503,10 +1625,10 @@ function QuoteEntryInner() {
                       {truncateManual ? (
                         <button type="button" onClick={() => setTruncateManual(false)}
                           className="text-[10px] px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 hover:bg-blue-100 border border-blue-200 dark:border-blue-700">
-                          자동(천원절사)
+                          자동({fmtNum(truncateUnit ?? 1000)}원 단위)
                         </button>
                       ) : (
-                        <span className="text-[10px] text-gray-400 dark:text-gray-500">{isMaterialOnly ? "자동: 자재만 → 절사 없음" : "자동: 천원 단위 절사"}</span>
+                        <span className="text-[10px] text-gray-400 dark:text-gray-500">{isMaterialOnly ? "자동: 자재만 → 절사 없음" : `자동: ${fmtNum(truncateUnit ?? 1000)}원 단위 절사`}</span>
                       )}
                     </div>
                   </td>
@@ -1622,6 +1744,29 @@ function QuoteEntryInner() {
         </div>
       </div>
 
+      {/* 우측: 견적서 서식 상시 미리보기 (좌측과 1:1 폭) */}
+      {!isMobile && (
+        <aside className="hidden lg:block flex-1 min-w-0">
+          <div className="sticky top-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+            <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+              <h3 className="text-xs font-bold text-gray-700 dark:text-gray-300">👁 견적서 서식 미리보기</h3>
+              <span className="text-[10px] font-normal text-gray-500 dark:text-gray-400">실시간 반영</span>
+            </div>
+            <div
+              className="p-2 bg-gray-100 dark:bg-gray-900/40 overflow-auto rounded-b-xl"
+              style={{ maxHeight: "calc(100vh - 8rem)" }}
+            >
+              <div ref={previewPanelRef} className="w-full">
+                <div style={{ zoom: previewZoom }}>
+                  {previewQuote}
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      )}
+      </div>
+
       {/* 미리보기 오버레이 (출력물) — body 직접 자식으로 띄워야 AdminShell의 absolute 탭 컨테이너에 갇히지 않음 */}
       {previewOpen && typeof window !== "undefined" && createPortal(
         <div className="fixed inset-0 z-50 bg-gray-100 dark:bg-gray-900 overflow-auto quote-preview-overlay">
@@ -1646,66 +1791,7 @@ function QuoteEntryInner() {
           </div>
 
           <div className="p-6 print:p-0">
-            <QuotePrintPaper
-              preview={!isEditMode || !editQuoteNo}
-              header={{
-                quote_no:           isEditMode && editQuoteNo ? editQuoteNo : "(저장 전 미리보기)",
-                quote_date:         quoteDate,
-                site_name:          siteName || null,
-                elevator_name:      (() => {
-                  const elevSet = Array.from(new Set(rows.filter(r => r.material_id || r.material_name.trim()).map(r => r.elevator_name.trim()).filter(Boolean)));
-                  return elevSet.length === 0 ? null : elevSet.join(", ");
-                })(),
-                work_title:         workTitle || null,
-                customer_name:      customerName || null,
-                customer_phone:     null,
-                material_subtotal:  materialSubtotal,
-                direct_labor:       directLabor,
-                indirect_labor:     indirectLabor,
-                indirect_labor_rate: indirectRate,
-                overhead,
-                overhead_rate:       overheadRate,
-                profit,
-                profit_rate:         profitRate,
-                truncate_amount:     truncateAmount,
-                total_amount:        totalAmount,
-                note:                note || null,
-                labor_mode:          laborMode,
-                labor_manhours:      effectiveManhours,
-                labor_unit_price:    laborUnitPrice,
-                vat_included:        vatIncluded,
-                show_spec:           showSpec,
-                show_revisions:      showRevisions,
-                nego_amount:         negoAmount,
-              }}
-              revisionNotes={revisionNotes.filter(n => n.content.trim()).map(n => ({ revised_date: n.revised_date, content: n.content.trim() }))}
-              laborLines={laborEnabled
-                ? laborLines.filter(l => l.work_name.trim()).map(l => ({
-                    work_name: l.work_name.trim(),
-                    man_days: l.man_days || 0,
-                    unit_price: laborUnitPrice,
-                    amount: Math.round((l.man_days || 0) * laborUnitPrice),
-                  }))
-                : []}
-              items={rows
-                .filter(r => r.material_id || r.material_name.trim())
-                .map((r, i) => ({
-                  id: i,
-                  material_id: r.material_id || null,
-                  material_name: r.material_name,
-                  spec: r.spec || null,
-                  unit: r.unit || null,
-                  qty: r.qty,
-                  unit_price: r.unit_price,
-                  amount: r.qty * r.unit_price,
-                  elevator_name: r.elevator_name || null,
-                  remark: r.remark || null,
-                  opinion_text: r.opinion_text || null,
-                  opinion_image_url: r.opinion_image_url || null,
-                }))
-              }
-              company={company}
-            />
+            {previewQuote}
           </div>
 
           {/* 인쇄 시 미리보기만 출력되도록 격리 — portal로 body 직접 자식이 됐으므로 display 방식으로 깔끔히 격리 */}
@@ -1846,6 +1932,85 @@ function SiteInlineSearch({
                 <span className="font-medium">{s.name}</span>
                 {s.alias && s.alias !== s.name && (
                   <span className="ml-2 text-[10px] text-gray-400 dark:text-gray-500">({s.alias})</span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// 견적신청자(사원) 자동완성 — 입력값에 매치되는 사원 리스트 표시·선택
+// ============================================================
+
+function RequesterInlineSearch({
+  value, onChange, employees, inputCls,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  employees: { id: string; name: string; dept: string | null; team: string | null }[];
+  inputCls: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [focusedIndex, setFocusedIndex] = useState(-1);
+  const ref = useRef<HTMLDivElement>(null);
+  const ulRef = useRef<HTMLUListElement>(null);
+  const q = value.trim().toLowerCase();
+  const suggestions = q
+    ? employees.filter(e =>
+        e.name.toLowerCase().includes(q) ||
+        (e.dept?.toLowerCase().includes(q) ?? false) ||
+        (e.team?.toLowerCase().includes(q) ?? false)
+      ).slice(0, 12)
+    : employees.slice(0, 12);
+
+  useEffect(() => { setFocusedIndex(-1); }, [value]);
+
+  useEffect(() => {
+    if (focusedIndex >= 0 && ulRef.current) {
+      const el = ulRef.current.children[focusedIndex] as HTMLElement;
+      if (el) el.scrollIntoView({ block: "nearest" });
+    }
+  }, [focusedIndex]);
+
+  useEffect(() => {
+    function h(e: MouseEvent) { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!open || suggestions.length === 0) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setFocusedIndex(i => (i < suggestions.length - 1 ? i + 1 : i)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setFocusedIndex(i => (i > 0 ? i - 1 : 0)); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      if (focusedIndex >= 0) { onChange(suggestions[focusedIndex].name); setOpen(false); }
+      else if (suggestions.length === 1) { onChange(suggestions[0].name); setOpen(false); }
+    }
+    else if (e.key === "Escape") setOpen(false);
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <input type="text" lang="ko" value={value}
+        onChange={e => { onChange(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={handleKeyDown}
+        placeholder="사원명·부서·팀 검색 (직접입력 가능)"
+        className={inputCls} />
+      {open && suggestions.length > 0 && (
+        <ul ref={ulRef} className="absolute z-50 top-full left-0 mt-0.5 w-full max-w-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+          {suggestions.map((e, idx) => (
+            <li key={e.id}>
+              <button type="button" onMouseDown={ev => ev.preventDefault()} onClick={() => { onChange(e.name); setOpen(false); }}
+                className={`w-full text-left px-3 py-2 text-xs text-gray-800 dark:text-gray-200 border-b border-gray-50 dark:border-gray-700 last:border-0 ${focusedIndex === idx ? "bg-blue-100 dark:bg-blue-900/50" : "hover:bg-blue-50 dark:hover:bg-blue-900/20"}`}>
+                <span className="font-medium">{e.name}</span>
+                {(e.dept || e.team) && (
+                  <span className="ml-2 text-[10px] text-gray-400 dark:text-gray-500">({[e.dept, e.team].filter(Boolean).join(" / ")})</span>
                 )}
               </button>
             </li>

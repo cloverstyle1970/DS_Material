@@ -1059,58 +1059,12 @@ export default function PayslipClient() {
                   <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
                     예약 발송 일시 <span className="text-gray-400 font-normal">(비워두면 예약 없음)</span>
                   </label>
-                  {(() => {
-                    const [datePart = "", timePart = ""] = emailScheduledAt.split("T");
-                    const [yyyy = "", mm = "", dd = ""] = datePart.split("-");
-                    function updateSchedule(ny: string, nm: string, nd: string, nt: string) {
-                      const d = ny && nm && nd ? `${ny}-${nm}-${nd}` : "";
-                      setEmailScheduledAt(d ? `${d}T${nt}` : "");
-                    }
-                    return (
-                      <div className="flex items-center gap-1">
-                        <input type="text" value={yyyy}
-                          onChange={e => updateSchedule(e.target.value, mm, dd, timePart)}
-                          placeholder="YYYY" maxLength={4}
-                          className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-16 text-center"
-                        />
-                        <span className="text-gray-400 text-sm">-</span>
-                        <input type="text" value={mm}
-                          onChange={e => updateSchedule(yyyy, e.target.value, dd, timePart)}
-                          placeholder="MM" maxLength={2}
-                          className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-12 text-center"
-                        />
-                        <span className="text-gray-400 text-sm">-</span>
-                        <input type="text" value={dd}
-                          onChange={e => updateSchedule(yyyy, mm, e.target.value, timePart)}
-                          placeholder="DD" maxLength={2}
-                          className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-12 text-center"
-                        />
-                        {(() => {
-                          const [hh = "", min = ""] = timePart.split(":");
-                          function updateTime(nh: string, nm: string) {
-                            if (datePart) setEmailScheduledAt(`${datePart}T${nh}:${nm}`);
-                          }
-                          return (
-                            <>
-                              <input type="text" value={hh}
-                                onChange={e => updateTime(e.target.value, min)}
-                                placeholder="HH" maxLength={2}
-                                disabled={!datePart}
-                                className="ml-1 px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-12 text-center disabled:opacity-40"
-                              />
-                              <span className="text-gray-400 text-sm">:</span>
-                              <input type="text" value={min}
-                                onChange={e => updateTime(hh, e.target.value)}
-                                placeholder="MM" maxLength={2}
-                                disabled={!datePart}
-                                className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-12 text-center disabled:opacity-40"
-                              />
-                            </>
-                          );
-                        })()}
-                      </div>
-                    );
-                  })()}
+                  <input
+                    type="datetime-local"
+                    value={emailScheduledAt}
+                    onChange={e => setEmailScheduledAt(e.target.value)}
+                    className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100"
+                  />
                 </div>
                 <div className="flex flex-col justify-end gap-1">
                   <button

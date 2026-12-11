@@ -113,6 +113,9 @@ interface CompanyInfo {
   company_email: string | null;
   company_ceo: string | null;
   company_stamp_url?: string | null;
+  company_logo_url?: string | null;
+  company_address_branch?: string | null;
+  company_fax?: string | null;
 }
 
 function fmtDate(iso: string): string {
@@ -172,7 +175,7 @@ function QuoteDetailInner() {
       const [h, it, c, ll, rn] = await Promise.all([
         supabase.from("quotes").select("*").eq("id", id).single(),
         supabase.from("quote_items").select("*").eq("quote_id", id).order("sort_order"),
-        supabase.from("quote_settings").select("company_name, company_biz_no, company_address, company_phone, company_email, company_ceo, company_stamp_url").eq("id", 1).single(),
+        supabase.from("quote_settings").select("company_name, company_biz_no, company_address, company_address_branch, company_phone, company_fax, company_email, company_ceo, company_stamp_url, company_logo_url").eq("id", 1).single(),
         supabase.from("quote_labor_lines").select("work_name, man_days, unit_price, amount").eq("quote_id", id).order("sort_order"),
         supabase.from("quote_revision_notes").select("revised_date, content").eq("quote_id", id).order("sort_order"),
       ]);
