@@ -265,8 +265,8 @@ function QuoteEntryInner() {
 
   // 부가세 표시 모드 (true=포함 기본, false=별도)
   const [vatIncluded, setVatIncluded] = useState<boolean>(true);
-  // 견적서 규격(spec) 표기 여부 (기본 표시)
-  const [showSpec, setShowSpec] = useState<boolean>(true);
+  // 견적서 규격(spec) 표기 여부 (기본 미표시)
+  const [showSpec, setShowSpec] = useState<boolean>(false);
   // 견적신청자 사원 검색 후보 + 수정모드 작성자명
   const [employees, setEmployees] = useState<{ id: string; name: string; dept: string | null; team: string | null }[]>([]);
   const [editCreatedBy, setEditCreatedBy] = useState<string>("");
@@ -277,7 +277,7 @@ function QuoteEntryInner() {
   const [negoAmount, setNegoAmount] = useState<number>(0);
 
   // 인건비/요율 적용 여부 (체크 해제 시 인건비·일반관리비·이윤 모두 0)
-  const [laborEnabled, setLaborEnabled] = useState<boolean>(true);
+  const [laborEnabled, setLaborEnabled] = useState<boolean>(false);
   // 직접인건비만 적용 (체크 시 간접인건비·일반관리비·이윤은 0)
   const [directLaborOnly, setDirectLaborOnly] = useState<boolean>(false);
 
