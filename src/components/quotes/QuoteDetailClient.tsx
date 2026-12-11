@@ -3,7 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useAuth, isAdmin } from "@/context/AuthContext";
+import { useAuth, isAdmin, hasMenuPermission } from "@/context/AuthContext";
 import { useTabs, MAX_TABS } from "@/context/TabsContext";
 import { useViewMode } from "@/context/ViewModeContext";
 import { supabase } from "@/lib/supabase";
@@ -194,6 +194,9 @@ function QuoteDetailInner() {
   if (!user) return <div className="p-8 text-center text-sm text-gray-500">로그인이 필요합니다.</div>;
 
   const admin = isAdmin(user);
+  // 결재 권한 — 견적서 목록(/quotes) 수정 권한을 결재(발행·승인·취소) 위임용으로 사용.
+  // 권한 모달에서 "견적서 목록 > 수정" 체크로 일반 사원에게 부여 가능.
+  const canApprove = admin || hasMenuPermission(user, "/quotes", "update");
 
   // 변경 직전에 quote_revisions 스냅샷 기록 (실패해도 변경은 진행)
   async function snapshot(summary: string) {
@@ -579,15 +582,15 @@ function QuoteDetailInner() {
                 ✏️ 수정
               </button>
             )}
-            {admin && header.status === "작성중" && (
+            {canApprove && header.status === "작성중" && (
               <button type="button" onClick={() => changeStatus("발행")}
                 className="px-3 py-1.5 text-xs rounded bg-emerald-600 text-white hover:bg-emerald-700">발행</button>
             )}
-            {admin && header.status === "발행" && (
+            {canApprove && header.status === "발행" && (
               <button type="button" onClick={() => changeStatus("승인")}
                 className="px-3 py-1.5 text-xs rounded bg-green-700 text-white hover:bg-green-800">승인</button>
             )}
-            {admin && header.status !== "취소" && (
+            {canApprove && header.status !== "취소" && (
               <button type="button" onClick={() => { if (confirm("취소 처리하시겠습니까?")) changeStatus("취소"); }}
                 className="px-3 py-1.5 text-xs rounded bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:bg-red-100">취소</button>
             )}

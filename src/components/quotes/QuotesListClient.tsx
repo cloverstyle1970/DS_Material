@@ -72,6 +72,8 @@ export default function QuotesListClient() {
   // 견적서 작성 메뉴(/quotes/new) 권한이 있어야 작성 버튼 노출 (없으면 클릭 시 대시보드로 리다이렉트됨)
   const canCreate = admin || hasMenuPermission(user, "/quotes/new", "read");
   const canDelete = admin;
+  // 결재 권한(발행·승인·취소) — /quotes:update 권한으로 위임. 권한모달 "견적서 목록 > 수정" 체크.
+  const canApprove = admin || hasMenuPermission(user, MENU_HREF, "update");
   if (!canRead) {
     return (
       <div className="p-12 text-center">
@@ -230,7 +232,7 @@ export default function QuotesListClient() {
                   <div className="flex gap-1">
                     <Link href={`/quotes/detail?id=${r.id}`}
                       className="px-3 py-1 text-xs rounded bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-semibold">상세</Link>
-                    {admin && r.status === "작성중" && (
+                    {canApprove && r.status === "작성중" && (
                       <button type="button" disabled={actionId === r.id} onClick={() => changeStatus(r.id, "발행")}
                         className="px-3 py-1 text-xs rounded bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-semibold disabled:opacity-50">발행</button>
                     )}
@@ -301,7 +303,7 @@ export default function QuotesListClient() {
                         <div className="flex justify-center gap-1">
                           <Link href={`/quotes/detail?id=${r.id}`}
                             className="px-2 py-0.5 text-[11px] rounded bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100">상세</Link>
-                          {admin && r.status === "작성중" && (
+                          {canApprove && r.status === "작성중" && (
                             <button type="button" disabled={actionId === r.id} onClick={() => changeStatus(r.id, "발행")}
                               className="px-2 py-0.5 text-[11px] rounded bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 disabled:opacity-50">발행</button>
                           )}
