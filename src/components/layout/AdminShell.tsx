@@ -110,7 +110,10 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
     if (wasJustClosed) return;
     // me/dashboard/settings/profile/manual는 메뉴 외 공통 페이지 — 권한 체크 우회
     const isAlwaysAllowed = pathname === "/me" || pathname === "/me/notifications" || pathname === "/dashboard" || pathname === "/settings" || pathname === "/data/profile" || pathname === "/manual";
-    const allowed = isAlwaysAllowed || isAdmin(user) || hasMenuPermission(user, pathname, "read") || approverGranted.has(pathname);
+    // 세부 페이지(/quotes/detail 등)는 PERMISSION_MENUS에 직접 등록돼있지 않으므로
+    // matchMenuHref로 부모 메뉴를 찾아 권한을 체크한다. 부모가 없으면 pathname 그대로 확인.
+    const canonicalForPerm = matchMenuHref(pathname) ?? pathname;
+    const allowed = isAlwaysAllowed || isAdmin(user) || hasMenuPermission(user, canonicalForPerm, "read") || approverGranted.has(canonicalForPerm);
     if (!allowed) return;
     if (isLimitReached) {
       alert(`탭은 최대 ${MAX_TABS}개까지 열 수 있습니다. 다른 탭을 닫고 다시 시도해주세요.`);
