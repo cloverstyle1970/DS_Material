@@ -226,11 +226,11 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
                 </div>
               </td>
               <td className="border border-black bg-gray-100 px-2 py-1.5 font-semibold text-center">본&nbsp;&nbsp;사</td>
-              <td className="border border-black px-2 py-1.5">{formatAddressForPrint(company?.company_address)}</td>
+              <td className="border border-black px-2 py-1.5" style={{ whiteSpace: "nowrap", overflow: "hidden", fontSize: "clamp(8px, 1.1vw, 13px)" }}>{company?.company_address}</td>
             </tr>
             <tr>
               <td className="border border-black bg-gray-100 px-2 py-1.5 font-semibold text-center">파&nbsp;&nbsp;주</td>
-              <td className="border border-black px-2 py-1.5">{formatAddressForPrint(company?.company_address_branch) || <span className="text-gray-300">—</span>}</td>
+              <td className="border border-black px-2 py-1.5" style={{ whiteSpace: "nowrap", overflow: "hidden", fontSize: "clamp(8px, 1.1vw, 13px)" }}>{company?.company_address_branch || <span className="text-gray-300">—</span>}</td>
             </tr>
             <tr>
               <td className="border border-black bg-gray-100 px-2 py-1.5 font-semibold text-center">합계금액</td>

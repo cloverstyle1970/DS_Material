@@ -435,13 +435,7 @@ function QuoteDetailInner() {
 
   function goToOutbound() {
     if (!header) return;
-    const href = `/claim/quote-outbound?quoteId=${header.id}`;
-    const alreadyOpen = tabs.some(t => t.href === href);
-    if (!alreadyOpen && tabs.length >= MAX_TABS) {
-      alert(`탭은 최대 ${MAX_TABS}개까지 열 수 있습니다.`);
-      return;
-    }
-    openTab(href, `출고관리 ${header.quote_no}`);
+    router.push(`/claim/quote-outbound?quoteId=${header.id}`);
   }
 
   async function createMaterialRequest() {
