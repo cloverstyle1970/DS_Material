@@ -299,9 +299,11 @@ function QuoteEntryInner() {
   // 미리보기 (출력물)
   const [previewOpen, setPreviewOpen] = useState(false);
   const [company, setCompany] = useState<QuotePrintCompany | null>(null);
-  // 우측 상시 미리보기 — 패널 폭에 맞춰 zoom 동적 조정 (브라우저 리사이즈 반응형)
+  // 우측 상시 미리보기 — 패널 폭·높이와 실제 콘텐츠 높이에 맞춰 scale 자동 조정
   const previewPanelRef = useRef<HTMLDivElement>(null);
-  const [previewZoom, setPreviewZoom] = useState(0.85);
+  const previewContentRef = useRef<HTMLDivElement>(null);
+  const [previewZoom, setPreviewZoom] = useState(0.5);
+  const [previewContentH, setPreviewContentH] = useState(1122);
 
   // ============================================================
   // 초기 로드
@@ -763,20 +765,27 @@ function QuoteEntryInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteName]);
 
-  // 우측 미리보기 — 패널 폭에 맞춰 zoom 자동 조정 (A4=210mm≈794px @96dpi)
+  // 우측 미리보기 — 실제 콘텐츠 높이(2페이지 포함)와 패널 크기에 맞춰 scale 자동 조정
   useEffect(() => {
-    const el = previewPanelRef.current;
-    if (!el) return;
-    const A4_PX = 794;
+    const container = previewPanelRef.current;
+    const content   = previewContentRef.current;
+    if (!container || !content) return;
+    const A4_W = 794;   // 210mm @96dpi
+    const PAD  = 16;    // p-2 양쪽 합계
     const update = () => {
-      const w = el.clientWidth;
-      if (w <= 0) return;
-      const z = Math.min(1, Math.max(0.3, w / A4_PX));
+      const availW = container.clientWidth  - PAD;
+      const availH = container.clientHeight - PAD;
+      // transform: scale 미적용 상태에서 scrollHeight는 자연 높이 그대로 반환
+      const naturalH = content.scrollHeight;
+      if (availW <= 0 || availH <= 0 || naturalH <= 0) return;
+      const z = Math.min(1, Math.max(0.15, Math.min(availW / A4_W, availH / naturalH)));
       setPreviewZoom(z);
+      setPreviewContentH(naturalH);
     };
     update();
     const ro = new ResizeObserver(update);
-    ro.observe(el);
+    ro.observe(container);
+    ro.observe(content);
     return () => ro.disconnect();
   }, []);
 
@@ -1753,11 +1762,21 @@ function QuoteEntryInner() {
               <span className="text-[10px] font-normal text-gray-500 dark:text-gray-400">실시간 반영</span>
             </div>
             <div
-              className="p-2 bg-gray-100 dark:bg-gray-900/40 overflow-auto rounded-b-xl"
-              style={{ maxHeight: "calc(100vh - 8rem)" }}
+              ref={previewPanelRef}
+              className="p-2 bg-gray-100 dark:bg-gray-900/40 overflow-hidden rounded-b-xl flex items-start justify-center"
+              style={{ height: "calc(100vh - 10rem)" }}
             >
-              <div ref={previewPanelRef} className="w-full">
-                <div style={{ zoom: previewZoom }}>
+              {/* 외곽 div: 스케일된 실제 크기를 레이아웃에 반영 */}
+              <div style={{ width: `${794 * previewZoom}px`, height: `${previewContentH * previewZoom}px` }}>
+                {/* 내부 div: 자연 크기 유지하고 transform으로 시각적 축소만 */}
+                <div
+                  ref={previewContentRef}
+                  style={{
+                    transform: `scale(${previewZoom})`,
+                    transformOrigin: "top left",
+                    width: "794px",
+                  }}
+                >
                   {previewQuote}
                 </div>
               </div>

@@ -658,16 +658,16 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
         /* 라벨 셀 색상 통일 — Tailwind bg-gray-100 → #C0C0C0 */
         .quote-paper .bg-gray-100 { background-color: #C0C0C0 !important; }
         @media print {
-          @page { size: A4; margin: 20mm 20mm 10mm 20mm; }
+          @page { size: A4; margin: 0; }
           body, html { background: white !important; }
           .quote-paper {
-            width: 100% !important;
+            /* 너비를 210/0.9 로 키운 뒤 zoom 0.9 로 축소 → 시각적으로 A4 폭 꽉 채움.
+               동시에 세로 콘텐츠도 10% 축소되어 ~330mm 자연 높이까지 1장에 담긴다. */
+            width: 234mm !important;
             min-height: 0 !important;
-            padding: 0 !important;
             box-shadow: none !important;
-            outline: none !important;      /* 인쇄 시 outline 제거 (푸터 주변 선 중복 방지) */
-            /* 인쇄 시 한 장에 맞게 자동 축소 (Chrome/Edge 지원) */
-            zoom: 0.88;
+            outline: none !important;
+            zoom: 0.9;
           }
           .quote-paper + .quote-paper { margin-top: 0 !important; }
         }
