@@ -65,6 +65,8 @@ export interface QuotePrintHeader {
   show_revisions?: boolean | null;
   // Nego 확정가 (VAT 별도, 0=미사용)
   nego_amount?: number | null;
+  // 자재 8개 초과 시 1페이지 요약 행에 사용할 대표 자재명 — "{이름} 외" 로 표시
+  representative_material_name?: string | null;
 }
 
 export interface QuotePrintLaborLine {
@@ -293,11 +295,19 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
               <tr><td colSpan={7} className="border border-black px-2 py-3 text-center text-gray-400">자재 라인 없음</td></tr>
             )}
             {itemsOverflow ? (
-              /* 자재 8개 초과 — 상세는 별첨 내역서로 분리 */
+              /* 자재 8개 초과 — 1행 요약: "{대표자재명} 외", 단위 식, 수량 1, 단가 = 자재비 소계 */
               <tr>
-                <td colSpan={7} className="border border-black px-2 py-3 text-center text-blue-700 font-semibold">
-                  [자재 상세 {items.length}건 — 별첨 내역서 참조]
+                <td className="border border-black"></td>
+                <td className="border border-black px-2 py-1">
+                  <div className="font-medium">
+                    {(header.representative_material_name?.trim() || items[0]?.material_name || "자재")} 외
+                  </div>
                 </td>
+                <td className="border border-black px-2 py-1 text-center">식</td>
+                <td className="border border-black px-2 py-1 text-right tabular-nums">1</td>
+                <td className="border border-black px-2 py-1 text-right tabular-nums">{fmtNum(header.material_subtotal)}</td>
+                <td className="border border-black px-2 py-1 text-right tabular-nums">{fmtNum(header.material_subtotal)}</td>
+                <td className="border border-black px-2 py-1 text-[10px] text-blue-700">별첨 내역서 참조 ({items.length}건)</td>
               </tr>
             ) : items.map((it, idx) => (
               <tr key={it.id ?? idx} className="hover:bg-yellow-50 print:hover:bg-transparent">
@@ -315,7 +325,7 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
                     <span className="flex-1">
                       {/* 호기 정보 + 비고 — 호기가 있으면 같은 셀에 "#호기 " 형태로 먼저 표시 */}
                       {it.elevator_name && (
-                        <span className="font-semibold">#{it.elevator_name} </span>
+                        <span>#{it.elevator_name} </span>
                       )}
                       {it.remark ?? ""}
                     </span>
@@ -592,7 +602,7 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
                   <td className="border border-black px-2 py-1 text-right tabular-nums">{fmtNum(it.amount)}</td>
                   <td className="border border-black px-2 py-1">
                     {it.elevator_name && (
-                      <span className="font-semibold">#{it.elevator_name} </span>
+                      <span>#{it.elevator_name} </span>
                     )}
                     {it.remark ?? ""}
                   </td>

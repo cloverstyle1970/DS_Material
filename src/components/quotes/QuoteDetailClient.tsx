@@ -48,6 +48,7 @@ interface QuoteHeader {
   show_spec: boolean | null;
   show_revisions: boolean | null;
   nego_amount: number | null;
+  representative_material_name: string | null;
   note: string | null;
   status: Status;
   progress_state: ProgressState;

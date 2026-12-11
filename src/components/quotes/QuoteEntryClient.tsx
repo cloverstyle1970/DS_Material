@@ -120,6 +120,7 @@ interface LaborLine {
   work_name: string;           // 작업명 스냅샷 (대·중·상세 조합 or 직접입력)
   man_days: number;            // 공수/식 값
   unit?: string;               // "공" | "식" | "일" | "월" 등 (기본 "공")
+  amount?: number | null;      // 직접입력 모드에서 사용자가 입력한 금액 (null=자동계산)
   remark: string;
   elevator_name: string;
   custom_input?: boolean;      // true = 분류 드롭다운 대신 작업명 직접 입력
@@ -130,6 +131,7 @@ function newLaborLine(seed: Partial<LaborLine> = {}): LaborLine {
     standard_id: null, major_id: null, mid_id: null,
     work_name: "", man_days: 0,
     unit: "공",
+    amount: null,
     remark: "", elevator_name: "",
     custom_input: true,  // 신규 라인 기본값: 직접입력 모드
     ...seed,
@@ -275,6 +277,8 @@ function QuoteEntryInner() {
   const [showRevisions, setShowRevisions] = useState<boolean>(false);
   // Nego 확정가 (VAT 별도, 0=미사용 → 입력 시 부가세·합계 이 금액 기준)
   const [negoAmount, setNegoAmount] = useState<number>(0);
+  // 자재 8개 초과 시 1페이지 요약행에 사용할 대표 자재명 — 저장 시 팝업으로 입력받음
+  const [representativeMaterialName, setRepresentativeMaterialName] = useState<string>("");
 
   // 인건비/요율 적용 여부 (체크 해제 시 인건비·일반관리비·이윤 모두 0)
   const [laborEnabled, setLaborEnabled] = useState<boolean>(false);
@@ -482,6 +486,7 @@ function QuoteEntryInner() {
       setShowSpec(h.show_spec !== false);
       setShowRevisions(!!h.show_revisions);
       setNegoAmount(Number(h.nego_amount ?? 0));
+      setRepresentativeMaterialName(String(h.representative_material_name ?? ""));
       const revRows = (revs.data ?? []) as Array<{ revised_date: string; content: string }>;
       setRevisionNotes(revRows.map(r => newRevisionNote({ revised_date: r.revised_date, content: r.content })));
       setIndirectRate(Number(h.indirect_labor_rate ?? 8));
@@ -527,14 +532,19 @@ function QuoteEntryInner() {
       // 작업 라인 프리필
       const lns = (lines.data ?? []) as Array<{
         standard_id: number | null; work_name: string;
-        man_days: number; remark: string | null; elevator_name: string | null;
+        man_days: number; unit: string | null; amount: number | null;
+        remark: string | null; elevator_name: string | null;
       }>;
       setLaborLines(lns.map(l => newLaborLine({
         standard_id:   l.standard_id,
         work_name:     l.work_name,
         man_days:      Number(l.man_days),
+        unit:          l.unit ?? "공",
+        // 표준 선택(standard_id!=null) → amount 는 자동계산으로 유지(null), 직접입력은 저장값 사용
+        amount:        l.standard_id == null ? Number(l.amount ?? 0) || null : null,
         remark:        l.remark ?? "",
         elevator_name: l.elevator_name ?? "",
+        custom_input:  l.standard_id == null,
       })));
 
       // 견적요청에서 가져온 견적인 경우 reason 역조회 (작업명 아래 표시용)
@@ -609,16 +619,25 @@ function QuoteEntryInner() {
     [catById.get(s.major_id ?? -1)?.label, catById.get(s.mid_id ?? -1)?.label, s.detail].filter(Boolean).join(" · ");
 
   const materialSubtotal = rows.reduce((s, r) => s + (r.material_id ? r.qty * r.unit_price : 0), 0);
+  // 라인 금액 계산 — 직접입력에 amount가 있으면 그대로 사용, 아니면 man_days × laborUnitPrice 자동
+  const lineAmountOf = (l: LaborLine): number => {
+    if (l.custom_input && l.amount != null && l.amount > 0) return Math.round(l.amount);
+    return Math.round((l.man_days || 0) * laborUnitPrice);
+  };
   // 작업 라인이 1건 이상이면 공수는 라인 man_days 합으로 자동 산출 (수동 입력란 대체)
   const hasLaborLines    = laborLines.length > 0;
   const laborLinesManhours = laborLines.reduce((s, l) => s + (l.man_days || 0), 0);
   const effectiveManhours  = hasLaborLines ? laborLinesManhours : laborManhours;
-  // 공모드: direct = unit_price * manhours
+  // 직접인건비 합계 — 라인별 lineAmountOf 합산 (직접입력 금액 반영)
+  const directLaborFromLines = laborLines.reduce((s, l) => s + lineAmountOf(l), 0);
+  // 공모드: direct = unit_price * manhours (라인에 직접입력 금액이 있으면 라인 합산 우선)
   // 식모드: 식수=1 이지만 입력된 공수합 × 단가 로 동일하게 계산
   // 두 체크박스는 독립적:
   //  - directLaborOnly  = 직접인건비 적용 여부 (체크 시 직접인건비 계산)
   //  - laborEnabled     = 간접인건비/요율 적용 여부 (체크 시 간접·일관·이윤 계산)
-  const directLabor      = directLaborOnly ? Math.round(laborUnitPrice * effectiveManhours) : 0;
+  const directLabor      = directLaborOnly
+    ? (hasLaborLines ? directLaborFromLines : Math.round(laborUnitPrice * effectiveManhours))
+    : 0;
   const indirectLabor    = laborEnabled    ? Math.round(directLabor * indirectRate / 100) : 0;
   const laborSubtotal    = directLabor + indirectLabor;
   const overhead         = laborEnabled    ? Math.round((materialSubtotal + laborSubtotal) * overheadRate / 100) : 0;
@@ -661,7 +680,8 @@ function QuoteEntryInner() {
     setLaborLines(prev => prev.map(l => l.key === key ? { ...l, ...patch } : l));
   }
   function addLaborLine() {
-    setLaborLines(prev => [...prev, newLaborLine()]);
+    // 직접인건비 적용의 공수 단위(laborMode)를 신규 라인 기본 단위로 사용
+    setLaborLines(prev => [...prev, newLaborLine({ unit: laborMode })]);
   }
   function removeLaborLine(key: string) {
     setLaborLines(prev => prev.filter(l => l.key !== key));
@@ -811,6 +831,23 @@ function QuoteEntryInner() {
       setMessage({ type: "error", text: "자재 라인을 1개 이상 입력해주세요." });
       return;
     }
+    // 자재 8개 초과 시 1페이지 요약행 "대표 자재명" 팝업으로 입력받음 (이미 저장된 값 있으면 재사용)
+    let repName = representativeMaterialName;
+    if (validItems.length > 8) {
+      const defaultName = representativeMaterialName || validItems[0]?.material_name || "";
+      const input = window.prompt(
+        `자재가 ${validItems.length}건으로 내역서가 별첨됩니다.\n1페이지 요약행에 표시할 대표 자재명을 입력하세요.\n\n예: "유압펌프" → "유압펌프 외"로 표시됩니다.`,
+        defaultName
+      );
+      if (input === null) { return; } // 사용자 취소 → 저장 중단
+      const trimmed = input.trim();
+      if (!trimmed) {
+        setMessage({ type: "error", text: "대표 자재명은 필수입니다." });
+        return;
+      }
+      repName = trimmed;
+      setRepresentativeMaterialName(trimmed);
+    }
     setSaving(true);
     try {
       // 헤더 elevator_name 은 행 elevator 의 유니크 집합으로 자동 도출 (단일이면 그 값, 복수면 콤마 결합)
@@ -841,6 +878,7 @@ function QuoteEntryInner() {
         show_spec:        showSpec,
         show_revisions:   showRevisions,
         nego_amount:      negoAmount,
+        representative_material_name: repName.trim() || null,
         charge_type:      chargeType,
         note: note || null,
       };
@@ -851,8 +889,9 @@ function QuoteEntryInner() {
         standard_id: l.standard_id,
         work_name: l.work_name.trim(),
         man_days: l.man_days || 0,
+        unit: l.unit ?? "공",
         unit_price: laborUnitPrice,
-        amount: Math.round((l.man_days || 0) * laborUnitPrice),
+        amount: lineAmountOf(l),
         remark: l.remark || null,
         elevator_name: l.elevator_name || null,
         sort_order: (i + 1) * 10,
@@ -1067,6 +1106,7 @@ function QuoteEntryInner() {
         show_spec:           showSpec,
         show_revisions:      showRevisions,
         nego_amount:         negoAmount,
+        representative_material_name: representativeMaterialName.trim() || null,
       }}
       revisionNotes={revisionNotes.filter(n => n.content.trim()).map(n => ({ revised_date: n.revised_date, content: n.content.trim() }))}
       laborLines={laborEnabled
@@ -1074,7 +1114,7 @@ function QuoteEntryInner() {
             work_name: l.work_name.trim(),
             man_days: l.man_days || 0,
             unit_price: laborUnitPrice,
-            amount: Math.round((l.man_days || 0) * laborUnitPrice),
+            amount: lineAmountOf(l),
           }))
         : []}
       items={rows
@@ -1488,7 +1528,7 @@ function QuoteEntryInner() {
                     {laborLines.map(l => {
                       const mids = midsOfMajor(l.major_id);
                       const items = stdsOfMid(l.major_id, l.mid_id);
-                      const lineAmount = Math.round((l.man_days || 0) * laborUnitPrice);
+                      const lineAmount = lineAmountOf(l);
                       const selCls = "w-full px-1 py-1 text-xs text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-300 disabled:opacity-50";
                       return (
                         <tr key={l.key} className="border-b border-gray-100 dark:border-gray-700/50">
@@ -1542,17 +1582,25 @@ function QuoteEntryInner() {
                                 onChange={e => patchLine(l.key, { man_days: parseDecimal(e.target.value) })}
                                 placeholder="0"
                                 className={cellInput + " text-right tabular-nums flex-1 min-w-0 border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700"} />
-                              {!l.custom_input && (
-                                <select value={l.unit ?? "공"}
-                                  onChange={e => patchLine(l.key, { unit: e.target.value })}
-                                  className="text-xs px-1 py-0.5 border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shrink-0">
-                                  <option value="공">공</option>
-                                  <option value="식">식</option>
-                                </select>
-                              )}
+                              <select value={l.unit ?? "공"}
+                                onChange={e => patchLine(l.key, { unit: e.target.value })}
+                                className="text-xs px-1 py-0.5 border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shrink-0">
+                                <option value="공">공</option>
+                                <option value="식">식</option>
+                              </select>
                             </div>
                           </td>
-                          <td className="px-1 py-0.5 text-right tabular-nums text-gray-700 dark:text-gray-200">{fmtNum(lineAmount)}</td>
+                          <td className="px-1 py-0.5">
+                            {l.custom_input ? (
+                              <input type="text" inputMode="numeric"
+                                value={l.amount == null || l.amount === 0 ? "" : fmtNum(l.amount)}
+                                onChange={e => patchLine(l.key, { amount: parseNum(e.target.value) })}
+                                placeholder={fmtNum(Math.round((l.man_days || 0) * laborUnitPrice)) || "0"}
+                                className={cellInput + " text-right tabular-nums border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700"} />
+                            ) : (
+                              <div className="text-right tabular-nums text-gray-700 dark:text-gray-200">{fmtNum(lineAmount)}</div>
+                            )}
+                          </td>
                           <td className="px-1 py-0.5">
                             <input type="text" value={l.elevator_name}
                               onChange={e => patchLine(l.key, { elevator_name: e.target.value })}
@@ -1572,7 +1620,7 @@ function QuoteEntryInner() {
                     <tr className="font-bold bg-gray-50 dark:bg-gray-700/40">
                       <td className="px-1 py-1 text-right text-gray-600 dark:text-gray-300" colSpan={3}>합계</td>
                       <td className="px-1 py-1 text-right tabular-nums text-gray-700 dark:text-gray-200">{effectiveManhours}공</td>
-                      <td className="px-1 py-1 text-right tabular-nums text-blue-600 dark:text-blue-400">{fmtNum(Math.round(effectiveManhours * laborUnitPrice))}</td>
+                      <td className="px-1 py-1 text-right tabular-nums text-blue-600 dark:text-blue-400">{fmtNum(directLaborFromLines)}</td>
                       <td colSpan={3}></td>
                     </tr>
                   </tbody>
