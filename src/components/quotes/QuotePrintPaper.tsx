@@ -650,6 +650,8 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
           outline: 1.5px solid black;
           outline-offset: -1.5px;
         }
+        /* 스크롤 컨테이너에서 각 A4 페이지 상단에 스냅 (scroll-snap-type: y 가 설정된 부모에서만 동작) */
+        .quote-paper { scroll-snap-align: start; scroll-snap-stop: always; }
         /* 행이 페이지 경계에서 잘리지 않도록 */
         .quote-paper tr { break-inside: avoid; page-break-inside: avoid; }
         /* 빈 줄칸 테이블: 인접 테이블과 테두리 이중선 방지 */

@@ -194,9 +194,12 @@ function QuoteDetailInner() {
   if (!user) return <div className="p-8 text-center text-sm text-gray-500">로그인이 필요합니다.</div>;
 
   const admin = isAdmin(user);
-  // 결재 권한 — 견적서 목록(/quotes) 수정 권한을 결재(발행·승인·취소) 위임용으로 사용.
-  // 권한 모달에서 "견적서 목록 > 수정" 체크로 일반 사원에게 부여 가능.
+  // 결재 권한 — /quotes:update = 발행·승인·취소 + 자재신청/출고/계산서/입금/종료(후속작업) 포함.
+  // 권한모달에서 "견적서 목록 > 수정" 체크로 일반 사원에게 부여 가능.
   const canApprove = admin || hasMenuPermission(user, "/quotes", "update");
+  // 수정 권한 — /quotes/new:update = 견적서 편집(작성중/발행 상태에서 내용 수정).
+  // 권한모달에서 "견적서 작성 > 수정" 체크로 부여 가능.
+  const canEdit = admin || hasMenuPermission(user, "/quotes/new", "update");
 
   // 변경 직전에 quote_revisions 스냅샷 기록 (실패해도 변경은 진행)
   async function snapshot(summary: string) {
@@ -533,19 +536,19 @@ function QuoteDetailInner() {
           <div className={`flex gap-2 flex-wrap ${isMobile ? "w-full" : "ml-auto"}`}>
             <button type="button" onClick={openRevisions}
               className="px-3 py-1.5 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">📜 수정 이력</button>
-            {admin && header.status === "승인" && header.progress_state === "미시작" && (
+            {canApprove && header.status === "승인" && header.progress_state === "미시작" && (
               <button type="button" onClick={createMaterialRequest} disabled={creatingMR}
                 className="px-3 py-1.5 text-xs rounded bg-orange-500 text-white hover:bg-orange-600 font-semibold disabled:opacity-50">
                 {creatingMR ? "생성 중..." : "📦 자재신청 생성"}
               </button>
             )}
-            {admin && header.status === "승인" && header.progress_state !== "미시작" && (
+            {canApprove && header.status === "승인" && header.progress_state !== "미시작" && (
               <button type="button" onClick={goToOutbound}
                 className="px-3 py-1.5 text-xs rounded bg-orange-500 text-white hover:bg-orange-600 font-semibold">
                 📦 출고 관리
               </button>
             )}
-            {admin && header.status === "승인" && header.charge_type === "유상" && (
+            {canApprove && header.status === "승인" && header.charge_type === "유상" && (
               <>
                 <button type="button" onClick={() => issueInvoice("거래명세서")} disabled={issuingInv !== null}
                   className="px-3 py-1.5 text-xs rounded bg-emerald-600 text-white hover:bg-emerald-700 font-semibold disabled:opacity-50">
@@ -575,7 +578,7 @@ function QuoteDetailInner() {
                 )}
               </>
             )}
-            {admin && (header.status === "작성중" || header.status === "발행") && (
+            {canEdit && (header.status === "작성중" || header.status === "발행") && (
               <button type="button"
                 onClick={() => router.push(`/quotes/edit?id=${header.id}`)}
                 className="px-3 py-1.5 text-xs rounded bg-yellow-500 text-white hover:bg-yellow-600 font-semibold">
@@ -607,7 +610,7 @@ function QuoteDetailInner() {
             const isCurrent = s === header.progress_state;
             const isPast = i < curIdx;
             const isNext = i === curIdx + 1;
-            const canClick = admin && header.status === "승인" && (isNext || isPast);
+            const canClick = canApprove && header.status === "승인" && (isNext || isPast);
             return (
               <div key={s} className="flex items-center">
                 <button
@@ -621,7 +624,7 @@ function QuoteDetailInner() {
                     changeProgress(s);
                   }}
                   title={
-                    !admin ? "관리자만 변경 가능"
+                    !canApprove ? "결재 권한이 없습니다"
                     : header.status !== "승인" ? "결재 [승인] 후 변경 가능"
                     : isCurrent ? "현재 단계"
                     : isNext ? `다음 단계로 진행 (${s})`

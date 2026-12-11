@@ -71,7 +71,8 @@ export default function QuotesListClient() {
   const canRead = admin || hasMenuPermission(user, MENU_HREF, "read");
   // 견적서 작성 메뉴(/quotes/new) 권한이 있어야 작성 버튼 노출 (없으면 클릭 시 대시보드로 리다이렉트됨)
   const canCreate = admin || hasMenuPermission(user, "/quotes/new", "read");
-  const canDelete = admin;
+  // 삭제 권한 — /quotes:create 권한으로 위임. 권한모달 "견적서 목록 > 등록" 체크.
+  const canDelete = admin || hasMenuPermission(user, MENU_HREF, "create");
   // 결재 권한(발행·승인·취소) — /quotes:update 권한으로 위임. 권한모달 "견적서 목록 > 수정" 체크.
   const canApprove = admin || hasMenuPermission(user, MENU_HREF, "update");
   if (!canRead) {

@@ -592,6 +592,9 @@ function QuoteEntryInner() {
   if (!user) return <div className="p-8 text-center text-sm text-gray-500">로그인이 필요합니다.</div>;
   const admin = isAdmin(user);
   const canCreate = admin || hasMenuPermission(user, MENU_HREF, "create");
+  const canUpdate = admin || hasMenuPermission(user, MENU_HREF, "update");
+  // 편집 모드에서는 수정 권한 필요, 신규 작성은 작성 권한 필요
+  const canSave = isEditMode ? canUpdate : canCreate;
 
   // ============================================================
   // 자동 계산
@@ -765,20 +768,22 @@ function QuoteEntryInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteName]);
 
-  // 우측 미리보기 — 실제 콘텐츠 높이(2페이지 포함)와 패널 크기에 맞춰 scale 자동 조정
+  // 우측 미리보기 — 1페이지(A4)가 패널 폭/높이에 맞게 scale 자동 조정.
+  // 2페이지(내역서)가 있으면 아래로 세로 스크롤 가능.
   useEffect(() => {
     const container = previewPanelRef.current;
     const content   = previewContentRef.current;
     if (!container || !content) return;
     const A4_W = 794;   // 210mm @96dpi
+    const A4_H = 1122;  // 297mm @96dpi
     const PAD  = 16;    // p-2 양쪽 합계
     const update = () => {
       const availW = container.clientWidth  - PAD;
       const availH = container.clientHeight - PAD;
-      // transform: scale 미적용 상태에서 scrollHeight는 자연 높이 그대로 반환
       const naturalH = content.scrollHeight;
       if (availW <= 0 || availH <= 0 || naturalH <= 0) return;
-      const z = Math.min(1, Math.max(0.15, Math.min(availW / A4_W, availH / naturalH)));
+      // 1페이지(A4 전체)가 패널에 들어가도록 폭·높이 기준 min. 내역서는 스크롤로 확인.
+      const z = Math.min(1, Math.max(0.15, Math.min(availW / A4_W, availH / A4_H)));
       setPreviewZoom(z);
       setPreviewContentH(naturalH);
     };
@@ -796,7 +801,7 @@ function QuoteEntryInner() {
 
   async function save() {
     setMessage(null);
-    if (!canCreate || !user) { setMessage({ type: "error", text: "견적서 작성 권한이 없습니다." }); return; }
+    if (!canSave || !user) { setMessage({ type: "error", text: isEditMode ? "견적서 수정 권한이 없습니다." : "견적서 작성 권한이 없습니다." }); return; }
     if (isEditMode && editLockedReason) {
       setMessage({ type: "error", text: editLockedReason });
       return;
@@ -1763,8 +1768,8 @@ function QuoteEntryInner() {
             </div>
             <div
               ref={previewPanelRef}
-              className="p-2 bg-gray-100 dark:bg-gray-900/40 overflow-hidden rounded-b-xl flex items-start justify-center"
-              style={{ height: "calc(100vh - 10rem)" }}
+              className="p-2 bg-gray-100 dark:bg-gray-900/40 overflow-y-auto overflow-x-hidden rounded-b-xl flex items-start justify-center"
+              style={{ height: "calc(100vh - 10rem)", scrollSnapType: "y mandatory" }}
             >
               {/* 외곽 div: 스케일된 실제 크기를 레이아웃에 반영 */}
               <div style={{ width: `${794 * previewZoom}px`, height: `${previewContentH * previewZoom}px` }}>
