@@ -1,8 +1,44 @@
 "use client";
 
-import { ReactNode } from "react";
+import { ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { fmtNum } from "@/lib/format";
 import { tkPrintTextClass } from "@/lib/material-style";
+
+/**
+ * 셀 폭에 맞춰 텍스트를 가로 스트레치/축소 (transform: scaleX).
+ * 주소같이 길이 가변 콘텐츠를 셀에 꽉 차게 표시할 때 사용.
+ */
+function FitWidthText({ children, className }: { children: ReactNode; className?: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [scaleX, setScaleX] = useState(1);
+  useLayoutEffect(() => {
+    const c = containerRef.current;
+    const t = textRef.current;
+    if (!c || !t) return;
+    const update = () => {
+      const cw = c.clientWidth;
+      const tw = t.offsetWidth;
+      if (tw > 0 && cw > 0) {
+        setScaleX(cw / tw);
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [children]);
+  return (
+    <div ref={containerRef} className={className} style={{ overflow: "hidden" }}>
+      <span
+        ref={textRef}
+        style={{ display: "inline-block", whiteSpace: "nowrap", transform: `scaleX(${scaleX})`, transformOrigin: "left center" }}
+      >
+        {children}
+      </span>
+    </div>
+  );
+}
 
 export interface QuotePrintCompany {
   company_name:    string | null;
@@ -235,11 +271,17 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
                 </div>
               </td>
               <td className="border border-black bg-gray-100 px-2 py-1.5 font-semibold text-center">본&nbsp;&nbsp;사</td>
-              <td className="border border-black px-2 py-1.5" style={{ whiteSpace: "nowrap", overflow: "hidden", fontSize: "clamp(8px, 1.1vw, 13px)" }}>{company?.company_address}</td>
+              <td className="border border-black px-2 py-1.5">
+                <FitWidthText>{company?.company_address ?? ""}</FitWidthText>
+              </td>
             </tr>
             <tr>
               <td className="border border-black bg-gray-100 px-2 py-1.5 font-semibold text-center">파&nbsp;&nbsp;주</td>
-              <td className="border border-black px-2 py-1.5" style={{ whiteSpace: "nowrap", overflow: "hidden", fontSize: "clamp(8px, 1.1vw, 13px)" }}>{company?.company_address_branch || <span className="text-gray-300">—</span>}</td>
+              <td className="border border-black px-2 py-1.5">
+                {company?.company_address_branch
+                  ? <FitWidthText>{company.company_address_branch}</FitWidthText>
+                  : <span className="text-gray-300">—</span>}
+              </td>
             </tr>
             <tr>
               <td className="border border-black bg-gray-100 px-2 py-1.5 font-semibold text-center">합계금액</td>
