@@ -93,6 +93,8 @@ interface Props {
   onOpenOpinion?: (id: number | string) => void;
   /** 미리보기 모드 — 우상단에 워터마크 뱃지 표시 */
   preview?: boolean;
+  /** preview=true 일 때 뱃지 위치에 "인쇄" 버튼으로 전환. 지정 시 클릭하면 호출. */
+  onPrint?: () => void;
   /** 푸터 자리에 노출할 보조 콘텐츠 */
   footerExtra?: ReactNode;
 }
@@ -114,7 +116,7 @@ function formatAddressForPrint(address: string | null | undefined): string {
 // 초과 시 요약 1행으로 접고 2페이지 내역서에 상세를 작성한다.
 const MATERIAL_INLINE_LIMIT = 8;
 
-export default function QuotePrintPaper({ header, items, company, laborLines, revisionNotes, onOpenOpinion, preview, footerExtra }: Props) {
+export default function QuotePrintPaper({ header, items, company, laborLines, revisionNotes, onOpenOpinion, preview, onPrint, footerExtra }: Props) {
   const showRevisions = !!header.show_revisions && !!revisionNotes && revisionNotes.length > 0;
   const hasLaborLines = !!laborLines && laborLines.length > 0;
   const laborAsSik = hasLaborLines && header.labor_mode === "식";
@@ -157,11 +159,16 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
   return (
     <>
       <div className="quote-paper bg-white text-black mx-auto shadow-lg print:shadow-none relative">
-        {preview && (
+        {preview && (onPrint ? (
+          <button type="button" onClick={onPrint}
+            className="absolute top-2 right-3 print:hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-600 text-white border border-blue-700 hover:bg-blue-700 shadow-sm cursor-pointer">
+            🖨 인쇄
+          </button>
+        ) : (
           <div className="absolute top-2 right-3 print:hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-800 border border-amber-400">
             👁 미리보기
           </div>
-        )}
+        ))}
 
         {/* 제목 — 좌(NO) · 중(見積書 큰 글씨) · 우(로고+회사명+사업자번호) */}
         <div className="border-x border-t border-black grid grid-cols-[96px_1fr_260px] items-stretch">
@@ -214,7 +221,7 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
                 {company?.company_stamp_url ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img src={company.company_stamp_url} alt="인"
-                    className="absolute h-[65px] w-auto right-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+                    className="absolute h-[65px] w-auto left-[102px] top-1/2 -translate-y-1/2 pointer-events-none z-10" />
                 ) : <span className="text-gray-400 ml-2">[인]</span>}
               </td>
             </tr>
@@ -555,11 +562,16 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
       {/* 2페이지: 내역서 — 자재 8개 초과 시에만 렌더 */}
       {itemsOverflow && (
         <div className="quote-paper bg-white text-black mx-auto shadow-lg print:shadow-none relative mt-6 print:mt-0">
-          {preview && (
+          {preview && (onPrint ? (
+            <button type="button" onClick={onPrint}
+              className="absolute top-2 right-3 print:hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-600 text-white border border-blue-700 hover:bg-blue-700 shadow-sm cursor-pointer">
+              🖨 인쇄 (내역서)
+            </button>
+          ) : (
             <div className="absolute top-2 right-3 print:hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-800 border border-amber-400">
               👁 미리보기 (내역서)
             </div>
-          )}
+          ))}
 
           {/* 내역서 제목 */}
           <div className="border border-black">

@@ -1074,9 +1074,20 @@ function QuoteEntryInner() {
     return <div className="p-12 text-center text-sm text-red-500">{editLoadError}</div>;
   }
 
+  function handlePreviewPrint() {
+    // 우측 미리보기의 "인쇄" 버튼 — 전체화면 오버레이를 열어 인쇄 격리 CSS 적용 후 인쇄 다이얼로그 띄움
+    if (previewOpen) {
+      window.print();
+    } else {
+      setPreviewOpen(true);
+      // 오버레이 portal 렌더 + @media print CSS 적용 대기
+      setTimeout(() => window.print(), 180);
+    }
+  }
   const previewQuote = (
     <QuotePrintPaper
-      preview={!isEditMode || !editQuoteNo}
+      preview
+      onPrint={handlePreviewPrint}
       header={{
         quote_no:           isEditMode && editQuoteNo ? editQuoteNo : "(저장 전 미리보기)",
         quote_date:         quoteDate,
