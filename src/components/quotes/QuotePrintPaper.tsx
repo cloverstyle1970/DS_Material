@@ -86,6 +86,8 @@ export interface QuotePrintHeader {
   overhead_rate: number;
   profit: number;
   profit_rate: number;
+  // 안전관리비 — 자재비+인건비 > 2천만원 시 자동 적용 (인건비 × 3.09% × 1.2)
+  safety_management_fee?: number | null;
   truncate_amount: number;
   total_amount: number;
   note: string | null;
@@ -448,9 +450,22 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
               <td className="border border-black px-2 py-1.5"></td>
             </tr>
 
-            {/* 3. 일반관리비 */}
+            {/* 3. 안전관리비 — (자재비+인건비 > 2천만원) 조건 시에만 표시 */}
+            {(header.safety_management_fee ?? 0) > 0 && (
+              <tr>
+                <td className="border border-black px-2 py-1 font-bold text-center">3</td>
+                <td className="border border-black px-2 py-1">안전관리비 (인건비×3.09%×1.2)</td>
+                <td className="border border-black"></td>
+                <td className="border border-black"></td>
+                <td className="border border-black"></td>
+                <td className="border border-black px-2 py-1 text-right tabular-nums">{fmtNum(header.safety_management_fee ?? 0)}</td>
+                <td className="border border-black"></td>
+              </tr>
+            )}
+
+            {/* 일반관리비 — 안전관리비 유무에 따라 번호 3/4 */}
             <tr>
-              <td className="border border-black px-2 py-1 font-bold text-center">3</td>
+              <td className="border border-black px-2 py-1 font-bold text-center">{(header.safety_management_fee ?? 0) > 0 ? 4 : 3}</td>
               <td className="border border-black px-2 py-1">일반관리비 및 제경비 (1+2항)</td>
               <td className="border border-black px-2 py-1 text-center">{header.overhead > 0 ? rateOrBlank(header.overhead_rate) : ""}</td>
               <td className="border border-black"></td>
@@ -459,9 +474,9 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
               <td className="border border-black"></td>
             </tr>
 
-            {/* 4. 이윤 */}
+            {/* 이윤 */}
             <tr>
-              <td className="border border-black px-2 py-1 font-bold text-center">4</td>
+              <td className="border border-black px-2 py-1 font-bold text-center">{(header.safety_management_fee ?? 0) > 0 ? 5 : 4}</td>
               <td className="border border-black px-2 py-1">이윤 (2+3항)</td>
               <td className="border border-black px-2 py-1 text-center">{header.profit > 0 ? rateOrBlank(header.profit_rate) : ""}</td>
               <td className="border border-black"></td>
@@ -470,9 +485,9 @@ export default function QuotePrintPaper({ header, items, company, laborLines, re
               <td className="border border-black"></td>
             </tr>
 
-            {/* 5. 절사금액 */}
+            {/* 절사금액 */}
             <tr>
-              <td className="border border-black px-2 py-1 font-bold text-center">5</td>
+              <td className="border border-black px-2 py-1 font-bold text-center">{(header.safety_management_fee ?? 0) > 0 ? 6 : 5}</td>
               <td className="border border-black px-2 py-1">절사금액</td>
               <td className="border border-black"></td>
               <td className="border border-black"></td>

@@ -34,6 +34,7 @@ interface QuoteHeader {
   material_subtotal: number;
   direct_labor: number;
   indirect_labor: number;
+  safety_management_fee: number | null;
   overhead: number;
   profit: number;
   truncate_amount: number;

@@ -35,6 +35,9 @@ interface QuoteSettings {
   overhead_rate: number;
   profit_rate: number;
   truncate_unit: number;
+  safety_management_rate: number;
+  safety_management_multiplier: number;
+  safety_management_threshold: number;
 }
 
 interface SiteOption {
@@ -642,8 +645,15 @@ function QuoteEntryInner() {
   const laborSubtotal    = directLabor + indirectLabor;
   const overhead         = laborEnabled    ? Math.round((materialSubtotal + laborSubtotal) * overheadRate / 100) : 0;
   const profit           = laborEnabled    ? Math.round((laborSubtotal + overhead) * profitRate / 100) : 0;
+  // 안전관리비 — 견적 기본설정의 요율/배수/기준금액 사용
+  const safetyRate   = Number(settings?.safety_management_rate ?? 3.09);
+  const safetyMult   = Number(settings?.safety_management_multiplier ?? 1.2);
+  const safetyThresh = Number(settings?.safety_management_threshold ?? 20_000_000);
+  const safetyManagementFee = (laborEnabled && (materialSubtotal + laborSubtotal) > safetyThresh)
+    ? Math.round(laborSubtotal * (safetyRate / 100) * safetyMult)
+    : 0;
 
-  const subBeforeTrunc = materialSubtotal + laborSubtotal + overhead + profit;
+  const subBeforeTrunc = materialSubtotal + laborSubtotal + safetyManagementFee + overhead + profit;
   const isMaterialOnly = laborSubtotal === 0 && overhead === 0 && profit === 0;
   // settings 가 아직 로드되지 않았으면 null → 자동 계산 skip (로드 완료 후 재계산)
   const truncateUnit = settings?.truncate_unit ?? null;
@@ -864,6 +874,7 @@ function QuoteEntryInner() {
         material_subtotal: materialSubtotal,
         direct_labor: directLabor,
         indirect_labor: indirectLabor,
+        safety_management_fee: safetyManagementFee,
         overhead,
         profit,
         truncate_amount: truncateAmount,
@@ -1103,6 +1114,7 @@ function QuoteEntryInner() {
         direct_labor:       directLabor,
         indirect_labor:     indirectLabor,
         indirect_labor_rate: indirectRate,
+        safety_management_fee: safetyManagementFee,
         overhead,
         overhead_rate:       overheadRate,
         profit,
@@ -1676,22 +1688,30 @@ function QuoteEntryInner() {
                   </td>
                   <td className="py-1.5 text-right tabular-nums text-gray-800 dark:text-gray-100">{fmtNum(laborSubtotal)} 원</td>
                 </tr>
+                {safetyManagementFee > 0 && (
+                  <tr>
+                    <td className="py-1.5 text-gray-600 dark:text-gray-300">
+                      3. 안전관리비 <span className="text-xs text-gray-400">(인건비 × {safetyRate}% × {safetyMult})</span>
+                    </td>
+                    <td className="py-1.5 text-right tabular-nums text-gray-800 dark:text-gray-100">{fmtNum(safetyManagementFee)} 원</td>
+                  </tr>
+                )}
                 <tr>
                   <td className="py-1.5 text-gray-600 dark:text-gray-300">
-                    3. 일반관리비 {laborEnabled ? `(${overheadRate}%)` : <span className="text-xs text-gray-400">(미적용)</span>}
+                    {safetyManagementFee > 0 ? "4" : "3"}. 일반관리비 {laborEnabled ? `(${overheadRate}%)` : <span className="text-xs text-gray-400">(미적용)</span>}
                   </td>
                   <td className="py-1.5 text-right tabular-nums text-gray-800 dark:text-gray-100">{fmtNum(overhead)} 원</td>
                 </tr>
                 <tr>
                   <td className="py-1.5 text-gray-600 dark:text-gray-300">
-                    4. 이윤 {laborEnabled ? `(${profitRate}%)` : <span className="text-xs text-gray-400">(미적용)</span>}
+                    {safetyManagementFee > 0 ? "5" : "4"}. 이윤 {laborEnabled ? `(${profitRate}%)` : <span className="text-xs text-gray-400">(미적용)</span>}
                   </td>
                   <td className="py-1.5 text-right tabular-nums text-gray-800 dark:text-gray-100">{fmtNum(profit)} 원</td>
                 </tr>
                 <tr>
                   <td className="py-1.5 text-gray-600 dark:text-gray-300">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span>5. 절사금액</span>
+                      <span>{safetyManagementFee > 0 ? "6" : "5"}. 절사금액</span>
                       <input type="text" inputMode="numeric" value={truncateAmount === 0 ? "" : fmtNum(truncateAmount)}
                         onChange={e => { setTruncateAmount(parseNum(e.target.value)); setTruncateManual(true); }}
                         placeholder="0" className="w-32 px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-right tabular-nums" />
