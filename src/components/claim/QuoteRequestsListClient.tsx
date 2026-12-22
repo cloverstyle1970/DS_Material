@@ -8,7 +8,7 @@ import { useReloadOnActivate } from "@/context/TabActivationContext";
 import { supabase } from "@/lib/supabase";
 import { visibleUserIds } from "@/lib/crew";
 import { fmtNum } from "@/lib/format";
-import { isTkMaterial, TK_TEXT_CLASS } from "@/lib/material-style";
+import { TK_TEXT_CLASS } from "@/lib/material-style";
 
 interface QuoteRequest {
   id: number;
@@ -22,6 +22,7 @@ interface QuoteRequest {
   requester_dept: string | null;
   status: "신청" | "견적작성중" | "견적발행" | "취소";
   quote_id: number | null;
+  mat_type: string | null;
 }
 
 interface QuoteRequestItem {
@@ -69,38 +70,23 @@ export default function QuoteRequestsListClient() {
   const [filter, setFilter] = useState<StatusFilter>("신청");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selectedItems, setSelectedItems] = useState<QuoteRequestItem[]>([]);
-  // quote_requests 자체에는 DS/TK 구분이 없어, items 의 material_id 첫 글자(D=DS / 그 외=TK)로 판정.
-  // 한 요청에 TK 자재가 한 건이라도 포함되면 행 텍스트를 파란색으로 표시한다.
-  const [tkRequestIds, setTkRequestIds] = useState<Set<number>>(new Set());
   // 통합 검색: 요청번호·현장·호기·작업명·신청자·부서 부분일치
   const [query, setQuery] = useState("");
-  // DS/TK 토글: "DS" = 순수 DS(TK 자재 없음), "TK" = TK 한 건이라도 포함, "전체" = 무조건
+  // DS/TK 토글: "DS" = DS 견적요청, "TK" = TK 견적요청, "전체" = 무조건
   const [matType, setMatType] = useState<"전체" | "DS" | "TK">("전체");
 
   async function load() {
     if (!user) return;
     setLoading(true);
-    let query = supabase.from("quote_requests")
-      .select("*").order("requested_at", { ascending: false });
+    let q = supabase.from("quote_requests")
+      .select("id, request_no, requested_at, site_name, elevator_name, work_title, reason, requester_name, requester_dept, status, quote_id, mat_type")
+      .order("requested_at", { ascending: false });
     // 비관리자는 같은 팀(users.dept) 청구만 조회 — 단, 메뉴 read 권한자는 전체 조회
     const ids = await visibleUserIds(user, "/claim/quote-requests");
-    if (ids) query = query.in("requester_id", ids);
-    const { data } = await query;
-    const requests = (data ?? []) as QuoteRequest[];
-    setList(requests);
+    if (ids) q = q.in("requester_id", ids);
+    const { data } = await q;
+    setList((data ?? []) as QuoteRequest[]);
     setLoading(false);
-
-    // TK 여부 일괄 조회 (요청 ID 단위로 묶음)
-    const reqIds = requests.map(r => r.id);
-    if (reqIds.length === 0) { setTkRequestIds(new Set()); return; }
-    const { data: items } = await supabase.from("quote_request_items")
-      .select("quote_request_id, material_id")
-      .in("quote_request_id", reqIds);
-    const tkSet = new Set<number>();
-    for (const it of (items ?? []) as { quote_request_id: number; material_id: string | null }[]) {
-      if (isTkMaterial(it.material_id)) tkSet.add(it.quote_request_id);
-    }
-    setTkRequestIds(tkSet);
   }
 
   useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [user?.id, canViewAll]);
@@ -111,8 +97,8 @@ export default function QuoteRequestsListClient() {
   const searchFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return list.filter(r => {
-      if (matType === "TK" && !tkRequestIds.has(r.id)) return false;
-      if (matType === "DS" && tkRequestIds.has(r.id)) return false;
+      if (matType === "TK" && r.mat_type !== "TK") return false;
+      if (matType === "DS" && r.mat_type === "TK") return false;
       if (q) {
         const hay = [
           r.request_no, r.site_name, r.elevator_name, r.work_title,
@@ -122,7 +108,7 @@ export default function QuoteRequestsListClient() {
       }
       return true;
     });
-  }, [list, query, matType, tkRequestIds]);
+  }, [list, query, matType]);
 
   // 2단계: 상태 필터 — 상태별 카운트는 searchFiltered 기준
   const filtered = useMemo(
@@ -252,7 +238,7 @@ export default function QuoteRequestsListClient() {
                 ) : filtered.length === 0 ? (
                   <tr><td colSpan={8} className="text-center py-10 text-gray-400">데이터가 없습니다.</td></tr>
                 ) : filtered.map(r => {
-                  const isTk = tkRequestIds.has(r.id);
+                  const isTk = r.mat_type === "TK";
                   // TK 요청은 일반 텍스트 셀(접수일시·현장·호기·작업명·신청자)을 파란색으로 표시.
                   // 요청번호는 이미 파란 강조라 그대로 두고, 상태 배지는 의미가 달라 그대로 둠.
                   return (
@@ -291,7 +277,7 @@ export default function QuoteRequestsListClient() {
           ) : (
             <>
               <div className="flex items-center gap-2 mb-3">
-                <span className={`font-mono text-sm font-bold ${tkRequestIds.has(selected.id) ? "text-blue-600 dark:text-blue-400" : "text-gray-700 dark:text-gray-200"}`}>{selected.request_no}</span>
+                <span className={`font-mono text-sm font-bold ${selected.mat_type === "TK" ? "text-blue-600 dark:text-blue-400" : "text-gray-700 dark:text-gray-200"}`}>{selected.request_no}</span>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${statusBadge(selected.status)}`}>{selected.status}</span>
                 {selected.quote_id && (
                   <button type="button" onClick={() => { router.push(`/quotes/detail?id=${selected.quote_id}`); }}

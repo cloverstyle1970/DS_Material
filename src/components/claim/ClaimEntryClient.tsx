@@ -552,6 +552,7 @@ export default function ClaimEntryClient() {
           requester_id:   user.id,
           requester_name: user.name,
           requester_dept: user.dept ?? null,
+          mat_type:       claimMatType === "ALL" ? "DS" : claimMatType,
         }).select().single();
         if (e1 || !hdr) throw e1 || new Error("견적요청 생성 실패");
         const { error: e2 } = await supabase.from("quote_request_items").insert(
