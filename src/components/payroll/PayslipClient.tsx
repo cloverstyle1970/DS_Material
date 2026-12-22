@@ -24,6 +24,7 @@ interface PayslipItemRow {
   type: "earning" | "deduction";
   label: string;
   amount: number;
+  amount_text: string | null;
   sort: number;
 }
 
@@ -167,7 +168,7 @@ export default function PayslipClient() {
     if (ids.length > 0) {
       const itemRes = await supabase
         .from("payslip_items")
-        .select("id, payslip_id, type, label, amount, sort")
+        .select("id, payslip_id, type, label, amount, amount_text, sort")
         .in("payslip_id", ids)
         .order("sort");
       items = (itemRes.data ?? []) as (PayslipItemRow & { payslip_id: number })[];
@@ -316,8 +317,8 @@ export default function PayslipClient() {
         const psId = psIns.data.id;
 
         const itemRows = [
-          ...m.earnings.map(it => ({ payslip_id: psId, type: "earning",   label: it.label, amount: it.amount, sort: it.sort })),
-          ...m.deductions.map(it => ({ payslip_id: psId, type: "deduction", label: it.label, amount: it.amount, sort: it.sort })),
+          ...m.earnings.map(it => ({ payslip_id: psId, type: "earning",   label: it.label, amount: typeof it.amount === "number" ? it.amount : 0, amount_text: typeof it.amount === "string" ? it.amount : null, sort: it.sort })),
+          ...m.deductions.map(it => ({ payslip_id: psId, type: "deduction", label: it.label, amount: typeof it.amount === "number" ? it.amount : 0, amount_text: typeof it.amount === "string" ? it.amount : null, sort: it.sort })),
         ];
         if (itemRows.length > 0) {
           const itemIns = await supabase.from("payslip_items").insert(itemRows);

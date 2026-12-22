@@ -7,6 +7,7 @@ interface PayslipItem {
   type: "earning" | "deduction";
   label: string;
   amount: number;
+  amount_text?: string | null;
   sort: number;
 }
 
@@ -191,7 +192,9 @@ export function PayslipCard({ payslip, year, month, payDate, no }: {
                     </th>
                   )}
                   <td className="border border-black px-1 py-0 text-center" colSpan={2}>{e?.label ?? ""}</td>
-                  <td className="border border-black px-1 py-0 text-right tabular-nums">{e && e.amount !== 0 ? fmt(e.amount) : ""}</td>
+                  <td className={`border border-black px-1 py-0 ${e?.amount_text ? "text-center" : "text-right tabular-nums"}`}>
+                    {e ? (e.amount_text ?? (e.amount !== 0 ? fmt(e.amount) : "")) : ""}
+                  </td>
                   {isFirst && (
                     <th
                       className="border border-black bg-gray-50 text-center align-middle font-bold"
@@ -207,7 +210,9 @@ export function PayslipCard({ payslip, year, month, payDate, no }: {
                     </th>
                   )}
                   <td className="border border-black px-1 py-0 text-center" colSpan={2}>{d?.label ?? ""}</td>
-                  <td className="border border-black px-1 py-0 text-right tabular-nums">{d && d.amount !== 0 ? fmt(d.amount) : ""}</td>
+                  <td className={`border border-black px-1 py-0 ${d?.amount_text ? "text-center" : "text-right tabular-nums"}`}>
+                    {d ? (d.amount_text ?? (d.amount !== 0 ? fmt(d.amount) : "")) : ""}
+                  </td>
                 </tr>
               );
             })}

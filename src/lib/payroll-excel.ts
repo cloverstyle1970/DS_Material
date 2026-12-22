@@ -22,7 +22,7 @@ type CellValue = string | number | boolean | null | undefined;
 
 export interface ParsedItem {
   label: string;
-  amount: number;
+  amount: number | string;  // 숫자이면 금액, 문자이면 엑셀 원본 텍스트
   sort: number;
 }
 
@@ -80,6 +80,17 @@ function toAmount(v: CellValue): number {
   if (!cleaned) return 0;
   const n = Number(cleaned);
   return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+/** 숫자면 반올림 정수, 문자면 원본 텍스트 그대로 반환 */
+function toAmountOrText(v: CellValue): number | string {
+  if (v == null || v === "") return 0;
+  if (typeof v === "number") return Math.round(v);
+  const str = String(v).trim();
+  const cleaned = str.replace(/[,\s]/g, "").replace(/[^\d.-]/g, "");
+  if (!cleaned) return str;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? Math.round(n) : str;
 }
 
 const START_MARKER_A = /^no\.?$/i;                // "no." 가 있으면 명세서 시작
@@ -185,9 +196,9 @@ function parseBlock(rows: CellValue[][], start: number, end: number, colOffset =
       const row = rows[r] ?? [];
       const o = colOffset;
       const earnLabel  = trimText(row[2 + o]);
-      const earnAmount = toAmount(row[4 + o]);
+      const earnAmount = toAmountOrText(row[4 + o]);
       const dedLabel   = trimText(row[6 + o]);
-      const dedAmount  = toAmount(row[8 + o]);
+      const dedAmount  = toAmountOrText(row[8 + o]);
 
       if (earnLabel) {
         earnings.push({ label: earnLabel, amount: earnAmount, sort });
@@ -204,8 +215,8 @@ function parseBlock(rows: CellValue[][], start: number, end: number, colOffset =
   if (!empName) return null;
 
   // 무결성 검증
-  const earningSum   = earnings.reduce((s, it) => s + it.amount, 0);
-  const deductionSum = deductions.reduce((s, it) => s + it.amount, 0);
+  const earningSum   = earnings.reduce((s, it) => s + (typeof it.amount === "number" ? it.amount : 0), 0);
+  const deductionSum = deductions.reduce((s, it) => s + (typeof it.amount === "number" ? it.amount : 0), 0);
   const warnings: string[] = [];
   if (gross && earningSum !== gross) {
     warnings.push(`지급 항목 합계(${earningSum.toLocaleString()}) ≠ 월간 급여 총액(${gross.toLocaleString()})`);
