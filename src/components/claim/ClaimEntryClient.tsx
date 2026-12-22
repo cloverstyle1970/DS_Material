@@ -152,6 +152,7 @@ export default function ClaimEntryClient() {
   const oneMonthAgo = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })();
   const [histFrom, setHistFrom]   = useState(oneMonthAgo);
   const [histTo, setHistTo]       = useState(todayStr);
+  const [histSiteFilter, setHistSiteFilter] = useState("");
   const [histPage, setHistPage]   = useState(1);
   const HIST_PAGE_SIZE = 10;
 
@@ -1165,7 +1166,7 @@ export default function ClaimEntryClient() {
             </p>
           </div>
 
-          {/* 기간 검색 + 구분 필터 */}
+          {/* 기간 검색 + 현장 검색 + 구분 필터 */}
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <div className="flex items-center gap-1">
               <input type="date" value={histFrom} onChange={e => setHistFrom(e.target.value)}
@@ -1174,6 +1175,9 @@ export default function ClaimEntryClient() {
               <input type="date" value={histTo} onChange={e => setHistTo(e.target.value)}
                 className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-400" />
             </div>
+            <input type="text" value={histSiteFilter} onChange={e => { setHistSiteFilter(e.target.value); setHistPage(1); }}
+              placeholder="현장 검색"
+              className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-400 w-32" />
             <button type="button" onClick={() => void loadHistory(histFrom, histTo)} disabled={histLoading}
               className="px-3 py-1 text-xs rounded bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50">
               {histLoading ? "조회 중..." : "조회"}
@@ -1208,7 +1212,10 @@ export default function ClaimEntryClient() {
               </thead>
               <tbody>
                 {(() => {
-                  const filtered = histKindFilter === "전체" ? history : history.filter(h => h.kind === histKindFilter);
+                  const filtered = history.filter(h =>
+                    (histKindFilter === "전체" || h.kind === histKindFilter) &&
+                    (!histSiteFilter.trim() || (h.siteName ?? "").includes(histSiteFilter.trim()))
+                  );
                   const totalPages = Math.max(1, Math.ceil(filtered.length / HIST_PAGE_SIZE));
                   const safePage = Math.min(histPage, totalPages);
                   const paged = filtered.slice((safePage - 1) * HIST_PAGE_SIZE, safePage * HIST_PAGE_SIZE);
