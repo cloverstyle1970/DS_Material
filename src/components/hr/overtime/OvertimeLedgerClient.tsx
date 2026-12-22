@@ -362,22 +362,25 @@ export default function OvertimeLedgerClient() {
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const pendingAutoFiltered = useRef(false);
   const [dateFrom, setDateFrom] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+    const d = new Date(), f = new Date(d); f.setMonth(f.getMonth() - 1);
+    return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
   });
   const [dateTo, setDateTo] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   });
   const [appliedFrom, setAppliedFrom] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+    const d = new Date(), f = new Date(d); f.setMonth(f.getMonth() - 1);
+    return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
   });
   const [appliedTo, setAppliedTo] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   });
   const [listQuery, setListQuery] = useState("");
+  const [dateMode, setDateMode]   = useState<"created" | "start">("created");
+  const [pageSize, setPageSize]   = useState(15);
+  const [page, setPage]           = useState(1);
 
   // ── 폼 상태 ──
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
@@ -476,6 +479,7 @@ export default function OvertimeLedgerClient() {
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir(d => d === "asc" ? "desc" : "asc");
     else { setSortKey(key); setSortDir("asc"); }
+    setPage(1);
   }
 
   const startDT = buildDT(f.s_yr, f.s_mo, f.s_dy, f.s_hr, f.s_mi);
@@ -544,10 +548,11 @@ export default function OvertimeLedgerClient() {
   // ── 필터링된 목록 ──
   const filtered = useMemo(() => {
     return reports.filter(r => {
-      const s = new Date(r.start_at);
-      const dt = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, "0")}-${String(s.getDate()).padStart(2, "0")}`;
-      if (appliedFrom && dt < appliedFrom) return false;
-      if (appliedTo && dt > appliedTo) return false;
+      const targetDate = dateMode === "start"
+        ? new Date(r.start_at).toISOString().slice(0, 10)
+        : (r.created_at ? r.created_at.slice(0, 10) : "");
+      if (appliedFrom && targetDate && targetDate < appliedFrom) return false;
+      if (appliedTo && targetDate && targetDate > appliedTo) return false;
       if (statusFilter !== "all" && r.approval_status !== statusFilter) return false;
       if (listQuery) {
         const q = listQuery.toLowerCase();
@@ -563,7 +568,7 @@ export default function OvertimeLedgerClient() {
       }
       return true;
     });
-  }, [reports, appliedFrom, appliedTo, statusFilter, listQuery, accounts, siteKeywordMap]);
+  }, [reports, appliedFrom, appliedTo, statusFilter, listQuery, accounts, siteKeywordMap, dateMode]);
 
   const sortedFiltered = useMemo(() => {
     return [...filtered].sort((a, b) => {
@@ -586,13 +591,17 @@ export default function OvertimeLedgerClient() {
     });
   }, [filtered, sortKey, sortDir, accounts]);
 
+  const totalPages  = Math.ceil(filtered.length / pageSize);
+  const pagedSorted = useMemo(() => sortedFiltered.slice((page - 1) * pageSize, page * pageSize), [sortedFiltered, page, pageSize]);
+
   // 상태별 건수
   const statusCounts = useMemo(() => {
     const base = reports.filter(r => {
-      const s = new Date(r.start_at);
-      const dt = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, "0")}-${String(s.getDate()).padStart(2, "0")}`;
-      if (appliedFrom && dt < appliedFrom) return false;
-      if (appliedTo && dt > appliedTo) return false;
+      const targetDate = dateMode === "start"
+        ? new Date(r.start_at).toISOString().slice(0, 10)
+        : (r.created_at ? r.created_at.slice(0, 10) : "");
+      if (appliedFrom && targetDate && targetDate < appliedFrom) return false;
+      if (appliedTo && targetDate && targetDate > appliedTo) return false;
       if (listQuery) {
         const q = listQuery.toLowerCase();
         const author = accounts.find(a => a.id === r.author_id);
@@ -614,7 +623,7 @@ export default function OvertimeLedgerClient() {
       approved: base.filter(r => r.approval_status === "approved").length,
       rejected: base.filter(r => r.approval_status === "rejected").length,
     };
-  }, [reports, appliedFrom, appliedTo, listQuery, accounts, siteKeywordMap]);
+  }, [reports, appliedFrom, appliedTo, listQuery, accounts, siteKeywordMap, dateMode]);
 
   // 합계 (승인완료 기준)
   const approvedFiltered = filtered.filter(r => r.approval_status === "approved");
@@ -1411,34 +1420,51 @@ export default function OvertimeLedgerClient() {
           <div className="flex flex-col h-full">
             {/* 필터 바 */}
             <div className="print:hidden flex flex-wrap items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 shrink-0">
-              <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">기간</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">작성일</span>
               <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter") { setAppliedFrom(dateFrom); setAppliedTo(dateTo); } }}
+                onKeyDown={e => { if (e.key === "Enter") { setAppliedFrom(dateFrom); setAppliedTo(dateTo); setPage(1); } }}
                 className="text-xs border border-gray-300 dark:border-gray-600 rounded px-2 py-1 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-400" />
               <span className="text-xs text-gray-400">~</span>
               <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter") { setAppliedFrom(dateFrom); setAppliedTo(dateTo); } }}
+                onKeyDown={e => { if (e.key === "Enter") { setAppliedFrom(dateFrom); setAppliedTo(dateTo); setPage(1); } }}
                 className="text-xs border border-gray-300 dark:border-gray-600 rounded px-2 py-1 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-400" />
-              <button onClick={() => { setAppliedFrom(dateFrom); setAppliedTo(dateTo); }}
+              <button onClick={() => { setAppliedFrom(dateFrom); setAppliedTo(dateTo); setPage(1); }}
                 className="text-xs px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-medium whitespace-nowrap">검색</button>
+              <label className="flex items-center gap-1 cursor-pointer select-none text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                <input type="checkbox" checked={dateMode === "created"} onChange={() => { setDateMode("created"); setPage(1); }}
+                  className="accent-blue-600" />
+                작성일
+              </label>
+              <label className="flex items-center gap-1 cursor-pointer select-none text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                <input type="checkbox" checked={dateMode === "start"} onChange={() => { setDateMode("start"); setPage(1); }}
+                  className="accent-blue-600" />
+                잔업일
+              </label>
               <button onClick={() => {
                 const d = new Date();
                 const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
                 const to = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                setDateFrom(from); setDateTo(to); setAppliedFrom(from); setAppliedTo(to);
+                setDateFrom(from); setDateTo(to); setAppliedFrom(from); setAppliedTo(to); setPage(1);
               }} className="text-xs text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap">이번달</button>
               <button onClick={() => {
                 const d = new Date();
                 const from = `${d.getFullYear()}-01-01`;
                 const to = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                setDateFrom(from); setDateTo(to); setAppliedFrom(from); setAppliedTo(to);
+                setDateFrom(from); setDateTo(to); setAppliedFrom(from); setAppliedTo(to); setPage(1);
               }} className="text-xs text-gray-500 dark:text-gray-400 hover:underline whitespace-nowrap">올해</button>
-              <button onClick={() => { setDateFrom(""); setDateTo(""); setAppliedFrom(""); setAppliedTo(""); }}
+              <button onClick={() => { setDateFrom(""); setDateTo(""); setAppliedFrom(""); setAppliedTo(""); setPage(1); }}
                 className="text-xs text-gray-400 dark:text-gray-500 hover:underline whitespace-nowrap">전체</button>
               <div className="w-px h-4 bg-gray-200 dark:bg-gray-600" />
-              <input type="text" value={listQuery} onChange={e => setListQuery(e.target.value)}
+              <input type="text" value={listQuery} onChange={e => { setListQuery(e.target.value); setPage(1); }}
                 placeholder="현장명 / 보고서번호 / 작성자 / 작업지시자"
                 className="text-xs border border-gray-300 dark:border-gray-600 rounded px-2 py-1 bg-white dark:bg-gray-700 focus:outline-none focus:border-blue-400 w-52" />
+              <div className="flex items-center gap-1.5 ml-auto text-xs text-gray-500 dark:text-gray-400">
+                <select value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}
+                  className="border border-gray-300 dark:border-gray-600 rounded px-1.5 py-1 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-400">
+                  {[10, 15, 20, 30, 50].map(n => <option key={n} value={n}>{n}개</option>)}
+                </select>
+                <span className="text-gray-400">{filtered.length}건</span>
+              </div>
             </div>
 
             {/* 상태 탭 */}
@@ -1446,7 +1472,7 @@ export default function OvertimeLedgerClient() {
               {STATUS_TABS.map(tab => (
                 <button
                   key={tab.key}
-                  onClick={() => setStatusFilter(tab.key)}
+                  onClick={() => { setStatusFilter(tab.key); setPage(1); }}
                   className={`shrink-0 px-3 py-1.5 text-xs rounded-full font-medium transition-colors ${
                     statusFilter === tab.key
                       ? "bg-blue-600 text-white"
@@ -1477,10 +1503,11 @@ export default function OvertimeLedgerClient() {
               ) : isMobile ? (
                 <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
                   <div className="divide-y divide-gray-100 dark:divide-gray-700">
-                    {sortedFiltered.map(r => {
+                    {pagedSorted.map(r => {
                       const author = accounts.find(a => a.id === r.author_id);
                       const s = new Date(r.start_at);
                       const e = new Date(r.end_at);
+                      const createdDateStr = r.created_at ? r.created_at.slice(0, 10) : "";
                       return (
                         <div key={r.id} className="p-4">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1496,7 +1523,9 @@ export default function OvertimeLedgerClient() {
                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400">🖨️ {printCountMap[r.id]}회</span>
                               )}
                             </div>
-                            <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap shrink-0 tabular-nums">{s.toLocaleDateString("ko-KR")}</span>
+                            {createdDateStr && (
+                              <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap shrink-0 tabular-nums">작성 {createdDateStr}</span>
+                            )}
                           </div>
                           <p className="font-medium text-gray-800 dark:text-gray-100 mt-1.5">{r.site_name}</p>
                           <p className="text-sm text-gray-600 dark:text-gray-300 mt-0.5">
@@ -1548,6 +1577,7 @@ export default function OvertimeLedgerClient() {
                             </th>
                           );
                         })}
+                        <th className="px-3 py-2 text-left whitespace-nowrap">작성일</th>
                         <th className="px-3 py-2 text-center">휴일</th>
                         {(["work_hours", "overtime_hours"] as const).map((col, i) => {
                           const labels = ["근무H", "잔업H"];
@@ -1572,10 +1602,11 @@ export default function OvertimeLedgerClient() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                      {sortedFiltered.map(r => {
+                      {pagedSorted.map(r => {
                         const s = new Date(r.start_at);
                         const e = new Date(r.end_at);
                         const author = accounts.find(a => a.id === r.author_id);
+                        const createdDateStr = r.created_at ? r.created_at.slice(0, 10) : "—";
                         return (
                           <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors">
                             <td className="px-3 py-2 font-mono text-gray-800 dark:text-gray-200">{r.report_no}</td>
@@ -1588,6 +1619,7 @@ export default function OvertimeLedgerClient() {
                                 {e.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}
                               </div>
                             </td>
+                            <td className="px-3 py-2 tabular-nums text-gray-500 dark:text-gray-400 whitespace-nowrap">{createdDateStr}</td>
                             <td className="px-3 py-2 text-center">
                               {r.is_holiday
                                 ? <span className="text-orange-500 font-medium">{r.holiday_type ?? "휴일"}</span>
@@ -1662,6 +1694,25 @@ export default function OvertimeLedgerClient() {
                       })}
                     </tbody>
                   </table>
+                </div>
+              )}
+
+              {/* 페이지네이션 */}
+              {filtered.length > 0 && (
+                <div className="flex items-center justify-end gap-2 mt-3 text-xs">
+                  {totalPages > 1 && (
+                    <div className="flex items-center gap-1">
+                      <button onClick={() => setPage(1)} disabled={page === 1}
+                        className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">«</button>
+                      <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
+                        className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">‹</button>
+                      <span className="px-2 text-gray-600 dark:text-gray-300">{page} / {totalPages}</span>
+                      <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+                        className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">›</button>
+                      <button onClick={() => setPage(totalPages)} disabled={page === totalPages}
+                        className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">»</button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -39,9 +39,11 @@ export default function QuotesListClient() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const siteKeywordMap = useSiteKeywordMap();
   const today = new Date().toISOString().slice(0, 10);
-  const monthAgo = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+  const monthAgo = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })();
   const [dateFrom, setDateFrom] = useState(monthAgo);
   const [dateTo, setDateTo]     = useState(today);
+  const [page, setPage]         = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
   // 처리 중
   const [actionId, setActionId] = useState<number | null>(null);
@@ -87,8 +89,8 @@ export default function QuotesListClient() {
   const filtered = rows
     .filter(r => statusFilter === "all" ? true : r.status === statusFilter)
     .filter(r => {
-      const d = r.quote_date;
-      return (!dateFrom || d >= dateFrom) && (!dateTo || d <= dateTo);
+      const d = r.created_at ? r.created_at.slice(0, 10) : "";
+      return (!dateFrom || !d || d >= dateFrom) && (!dateTo || !d || d <= dateTo);
     })
     .filter(r => {
       if (!search.trim()) return true;
@@ -100,6 +102,9 @@ export default function QuotesListClient() {
         || ((r.work_title ?? "").toLowerCase().includes(s))
         || ((r.customer_name ?? "").toLowerCase().includes(s));
     });
+
+  const totalPages    = Math.ceil(filtered.length / pageSize) || 1;
+  const pagedFiltered = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   async function deleteQuote(id: number, quoteNo: string) {
     if (!canDelete) return;
@@ -161,13 +166,13 @@ export default function QuotesListClient() {
       {/* 필터바 */}
       <div className={`bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 ${isMobile ? "flex flex-col gap-2" : "px-6 flex flex-wrap items-center gap-3"}`}>
         <div className="flex items-center gap-1.5">
-          <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
+          <input type="date" value={dateFrom} onChange={e => { setDateFrom(e.target.value); setPage(1); }}
             className={`px-2 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs text-gray-900 dark:text-gray-100 ${isMobile ? "flex-1" : ""}`} />
           <span className="text-gray-400 text-xs">~</span>
-          <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
+          <input type="date" value={dateTo} onChange={e => { setDateTo(e.target.value); setPage(1); }}
             className={`px-2 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs text-gray-900 dark:text-gray-100 ${isMobile ? "flex-1" : ""}`} />
         </div>
-        <div className={`flex gap-1 flex-wrap ${isMobile ? "" : ""}`}>
+        <div className="flex gap-1 flex-wrap">
           {(["all","작성중","발행","승인","취소"] as StatusFilter[]).map(f => {
             const active = statusFilter === f;
             const activeCls =
@@ -177,7 +182,7 @@ export default function QuotesListClient() {
               f === "취소"   ? "bg-red-500 text-white border-red-500 shadow-sm" :
                                 "bg-gray-900 text-white border-gray-900 shadow-sm";
             return (
-              <button key={f} type="button" onClick={() => setStatusFilter(f)}
+              <button key={f} type="button" onClick={() => { setStatusFilter(f); setPage(1); }}
                 className={`px-3 py-1 text-[11px] font-semibold rounded-full border ${
                   active
                     ? activeCls
@@ -189,15 +194,21 @@ export default function QuotesListClient() {
           })}
         </div>
         <div className="flex items-center gap-2">
-          <input type="text" lang="ko" value={search} onChange={e => setSearch(e.target.value)}
+          <input type="text" lang="ko" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
             placeholder="견적번호·현장·작업명·고객 검색"
             className={`px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs ${isMobile ? "flex-1" : "flex-1 max-w-md"}`} />
-          <span className="text-xs text-gray-400 whitespace-nowrap">{filtered.length}건</span>
         </div>
         <label className="flex items-center gap-1.5 cursor-pointer select-none text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
           <input type="checkbox" checked={showQuoteNo} onChange={e => setShowQuoteNo(e.target.checked)} className="w-3.5 h-3.5 accent-blue-600" />
           견적번호 표시
         </label>
+        <div className={`flex items-center gap-2 ${isMobile ? "" : "ml-auto"}`}>
+          <select value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}
+            className="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-xs text-gray-900 dark:text-gray-100">
+            {[10, 15, 20, 30, 50].map(n => <option key={n} value={n}>{n}개</option>)}
+          </select>
+          <span className="text-xs text-gray-400 whitespace-nowrap">{filtered.length}건</span>
+        </div>
       </div>
 
       {/* 목록 */}
@@ -209,7 +220,7 @@ export default function QuotesListClient() {
             {!loading && filtered.length === 0 && (
               <div className="text-center py-12 text-xs text-gray-500">조건에 맞는 견적서가 없습니다.</div>
             )}
-            {!loading && filtered.map(r => (
+            {!loading && pagedFiltered.map(r => (
               <div key={r.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
                 <div className="flex items-start justify-between gap-2">
                   {showQuoteNo
@@ -225,7 +236,8 @@ export default function QuotesListClient() {
                 })()}
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
                   <span>{r.site_name ?? "-"}{r.elevator_name ? ` (${r.elevator_name})` : ""}</span>
-                  <span>{r.quote_date}</span>
+                  <span>견적 {r.quote_date}</span>
+                  <span>작성 {r.created_at ? r.created_at.slice(0, 10) : "-"}</span>
                   {r.customer_name && <span>{r.customer_name}</span>}
                 </div>
                 <div className="mt-2 flex items-center justify-between">
@@ -245,6 +257,15 @@ export default function QuotesListClient() {
                 </div>
               </div>
             ))}
+            {!loading && totalPages > 1 && (
+              <div className="flex justify-end items-center gap-1 pt-2 text-xs text-gray-600 dark:text-gray-300">
+                <button disabled={page <= 1} onClick={() => setPage(1)} className="px-2 py-1 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">«</button>
+                <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} className="px-2 py-1 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">‹</button>
+                <span className="px-3 py-1">{page} / {totalPages}</span>
+                <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)} className="px-2 py-1 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">›</button>
+                <button disabled={page >= totalPages} onClick={() => setPage(totalPages)} className="px-2 py-1 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">»</button>
+              </div>
+            )}
           </div>
         ) : (
           /* PC: 테이블 */
@@ -254,7 +275,8 @@ export default function QuotesListClient() {
                 <thead className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
                   <tr className="text-center text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">
                     {showQuoteNo && <th className="px-3 py-2.5">견적번호</th>}
-                    <th className="px-3 py-2.5">일자</th>
+                    <th className="px-3 py-2.5">견적일</th>
+                    <th className="px-3 py-2.5">작성일</th>
                     <th className="px-3 py-2.5">현장 / 호기</th>
                     <th className="px-3 py-2.5">작업명</th>
                     <th className="px-3 py-2.5">자재명</th>
@@ -266,11 +288,11 @@ export default function QuotesListClient() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                  {loading && <tr><td colSpan={showQuoteNo ? 10 : 9} className="text-center py-8 text-xs text-gray-500">로딩 중...</td></tr>}
+                  {loading && <tr><td colSpan={showQuoteNo ? 11 : 10} className="text-center py-8 text-xs text-gray-500">로딩 중...</td></tr>}
                   {!loading && filtered.length === 0 && (
-                    <tr><td colSpan={showQuoteNo ? 10 : 9} className="text-center py-12 text-xs text-gray-500">조건에 맞는 견적서가 없습니다.</td></tr>
+                    <tr><td colSpan={showQuoteNo ? 11 : 10} className="text-center py-12 text-xs text-gray-500">조건에 맞는 견적서가 없습니다.</td></tr>
                   )}
-                  {!loading && filtered.map(r => (
+                  {!loading && pagedFiltered.map(r => (
                     <tr key={r.id} className="text-center hover:bg-gray-50 dark:hover:bg-gray-700/30">
                       {showQuoteNo && (
                         <td className="px-3 py-2.5 font-mono text-xs text-blue-600 dark:text-blue-400">
@@ -278,6 +300,7 @@ export default function QuotesListClient() {
                         </td>
                       )}
                       <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400">{r.quote_date}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400">{r.created_at ? r.created_at.slice(0, 10) : "-"}</td>
                       <td className="px-3 py-2.5 text-xs text-gray-700 dark:text-gray-300">
                         {r.site_name ?? "-"}{r.elevator_name && <span className="text-gray-400 ml-1">({r.elevator_name})</span>}
                       </td>
@@ -319,6 +342,15 @@ export default function QuotesListClient() {
                 </tbody>
               </table>
             </div>
+            {!loading && totalPages > 1 && (
+              <div className="flex justify-end items-center gap-1 px-4 py-2 border-t border-gray-100 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300">
+                <button disabled={page <= 1} onClick={() => setPage(1)} className="px-2 py-1 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">«</button>
+                <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} className="px-2 py-1 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">‹</button>
+                <span className="px-3 py-1">{page} / {totalPages}</span>
+                <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)} className="px-2 py-1 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">›</button>
+                <button disabled={page >= totalPages} onClick={() => setPage(totalPages)} className="px-2 py-1 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">»</button>
+              </div>
+            )}
           </div>
         )}
       </div>

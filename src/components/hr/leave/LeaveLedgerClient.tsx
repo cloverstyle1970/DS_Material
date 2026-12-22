@@ -257,10 +257,13 @@ export default function LeaveLedgerClient() {
   const [authorSignPending, setAuthorSignPending] = useState(false);
   const signCanvasRef = useRef<HTMLCanvasElement>(null);
   const signIsDrawing = useRef(false);
-  const [listDateFrom, setListDateFrom]     = useState(() => `${new Date().getFullYear()}-01-01`);
-  const [listDateTo, setListDateTo]         = useState(() => `${new Date().getFullYear()}-12-31`);
-  const [appliedFrom, setAppliedFrom]       = useState(() => `${new Date().getFullYear()}-01-01`);
-  const [appliedTo, setAppliedTo]           = useState(() => `${new Date().getFullYear()}-12-31`);
+  const [listDateFrom, setListDateFrom]     = useState(() => { const t = new Date(), f = new Date(t); f.setMonth(f.getMonth() - 1); return `${f.getFullYear()}-${String(f.getMonth()+1).padStart(2,"0")}-${String(f.getDate()).padStart(2,"0")}`; });
+  const [listDateTo, setListDateTo]         = useState(() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`; });
+  const [appliedFrom, setAppliedFrom]       = useState(() => { const t = new Date(), f = new Date(t); f.setMonth(f.getMonth() - 1); return `${f.getFullYear()}-${String(f.getMonth()+1).padStart(2,"0")}-${String(f.getDate()).padStart(2,"0")}`; });
+  const [appliedTo, setAppliedTo]           = useState(() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`; });
+  const [dateMode, setDateMode]             = useState<"created" | "leave">("created");
+  const [pageSize, setPageSize]             = useState(15);
+  const [page, setPage]                     = useState(1);
   const [leaveTypeFilter, setLeaveTypeFilter] = useState("");
   const [authorFilter, setAuthorFilter]     = useState("");
   const [statusFilter, setStatusFilter]     = useState<StatusFilter>("all");
@@ -622,16 +625,21 @@ export default function LeaveLedgerClient() {
   const filtered = useMemo(() => records.filter(r => {
     if (statusFilter !== "all" && r.approval_status !== statusFilter) return false;
     const pad = (v: string | null) => (v ?? "").padStart(2, "0");
-    const dt = r.s_yr ? `20${pad(r.s_yr)}-${pad(r.s_mo)}-${pad(r.s_dy)}` : "";
-    if (appliedFrom && dt && dt < appliedFrom) return false;
-    if (appliedTo   && dt && dt > appliedTo)   return false;
+    const targetDate = dateMode === "leave"
+      ? (r.s_yr ? `20${pad(r.s_yr)}-${pad(r.s_mo)}-${pad(r.s_dy)}` : "")
+      : (r.created_at ? r.created_at.slice(0, 10) : "");
+    if (appliedFrom && targetDate && targetDate < appliedFrom) return false;
+    if (appliedTo   && targetDate && targetDate > appliedTo)   return false;
     if (leaveTypeFilter && r.leave_type !== leaveTypeFilter) return false;
     if (authorFilter.trim()) {
       const author = accounts.find(a => a.id === r.author_id);
       if (!(author?.username ?? "").includes(authorFilter.trim())) return false;
     }
     return true;
-  }), [records, statusFilter, appliedFrom, appliedTo, leaveTypeFilter, authorFilter, accounts]);
+  }), [records, statusFilter, appliedFrom, appliedTo, leaveTypeFilter, authorFilter, accounts, dateMode]);
+
+  const totalPages    = Math.ceil(filtered.length / pageSize);
+  const pagedFiltered = useMemo(() => filtered.slice((page - 1) * pageSize, page * pageSize), [filtered, page, pageSize]);
 
   const totalDays = useMemo(() =>
     filtered.filter(r => r.approval_status === "approved").reduce((s, r) => s + (r.duration_days ?? 0), 0),
@@ -1015,7 +1023,7 @@ export default function LeaveLedgerClient() {
             <div className="flex gap-1 flex-wrap">
               {STATUS_TABS.map(tab => (
                 <button key={tab.key}
-                  onClick={() => setStatusFilter(tab.key)}
+                  onClick={() => { setStatusFilter(tab.key); setPage(1); }}
                   className={`px-3 py-1.5 text-xs rounded-full font-medium transition-colors ${
                     statusFilter === tab.key
                       ? "bg-blue-600 text-white"
@@ -1031,7 +1039,7 @@ export default function LeaveLedgerClient() {
 
             {/* 검색 필터 */}
             <div className="flex flex-wrap items-center gap-2 p-3 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
-              <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">기간</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">작성일</span>
               <input type="date" value={listDateFrom} onChange={e => setListDateFrom(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter") { setAppliedFrom(listDateFrom); setAppliedTo(listDateTo); } }}
                 className="text-xs border border-gray-300 dark:border-gray-600 rounded px-2 py-1 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-400" />
@@ -1039,35 +1047,51 @@ export default function LeaveLedgerClient() {
               <input type="date" value={listDateTo} onChange={e => setListDateTo(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter") { setAppliedFrom(listDateFrom); setAppliedTo(listDateTo); } }}
                 className="text-xs border border-gray-300 dark:border-gray-600 rounded px-2 py-1 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-400" />
-              <button onClick={() => { setAppliedFrom(listDateFrom); setAppliedTo(listDateTo); }}
+              <button onClick={() => { setAppliedFrom(listDateFrom); setAppliedTo(listDateTo); setPage(1); }}
                 className="text-xs px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-medium whitespace-nowrap">검색</button>
+              <label className="flex items-center gap-1 cursor-pointer select-none text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                <input type="checkbox" checked={dateMode === "created"} onChange={() => { setDateMode("created"); setPage(1); }}
+                  className="accent-blue-600" />
+                작성일
+              </label>
+              <label className="flex items-center gap-1 cursor-pointer select-none text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                <input type="checkbox" checked={dateMode === "leave"} onChange={() => { setDateMode("leave"); setPage(1); }}
+                  className="accent-blue-600" />
+                연차일
+              </label>
               <button onClick={() => {
                 const d = new Date();
                 const from = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;
                 const last = new Date(d.getFullYear(), d.getMonth()+1, 0);
                 const to = `${last.getFullYear()}-${String(last.getMonth()+1).padStart(2,"0")}-${String(last.getDate()).padStart(2,"0")}`;
-                setListDateFrom(from); setListDateTo(to); setAppliedFrom(from); setAppliedTo(to);
+                setListDateFrom(from); setListDateTo(to); setAppliedFrom(from); setAppliedTo(to); setPage(1);
               }} className="text-xs text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap">이번달</button>
               <button onClick={() => {
                 const y = new Date().getFullYear();
                 setListDateFrom(`${y}-01-01`); setListDateTo(`${y}-12-31`);
-                setAppliedFrom(`${y}-01-01`); setAppliedTo(`${y}-12-31`);
+                setAppliedFrom(`${y}-01-01`); setAppliedTo(`${y}-12-31`); setPage(1);
               }} className="text-xs text-gray-500 dark:text-gray-400 hover:underline whitespace-nowrap">올해</button>
-              <button onClick={() => { setListDateFrom(""); setListDateTo(""); setAppliedFrom(""); setAppliedTo(""); }}
+              <button onClick={() => { setListDateFrom(""); setListDateTo(""); setAppliedFrom(""); setAppliedTo(""); setPage(1); }}
                 className="text-xs text-gray-400 dark:text-gray-500 hover:underline whitespace-nowrap">전체</button>
               <div className="w-px h-4 bg-gray-200 dark:bg-gray-600" />
               <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">유형</span>
-              <select value={leaveTypeFilter} onChange={e => setLeaveTypeFilter(e.target.value)}
+              <select value={leaveTypeFilter} onChange={e => { setLeaveTypeFilter(e.target.value); setPage(1); }}
                 className="text-xs border border-gray-300 dark:border-gray-600 rounded px-2 py-1 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-400">
                 <option value="">전체</option>
                 {LEAVE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
               <div className="w-px h-4 bg-gray-200 dark:bg-gray-600" />
               <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">작성자</span>
-              <input value={authorFilter} onChange={e => setAuthorFilter(e.target.value)}
+              <input value={authorFilter} onChange={e => { setAuthorFilter(e.target.value); setPage(1); }}
                 placeholder="이름 입력"
                 className="text-xs border border-gray-300 dark:border-gray-600 rounded px-2 py-1 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-400 w-28" />
-              <span className="text-xs text-gray-400 ml-auto">{filtered.length}건</span>
+              <div className="flex items-center gap-1.5 ml-auto text-xs text-gray-500 dark:text-gray-400">
+                <select value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}
+                  className="border border-gray-300 dark:border-gray-600 rounded px-1.5 py-1 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-400">
+                  {[10, 15, 20, 30, 50].map(n => <option key={n} value={n}>{n}개</option>)}
+                </select>
+                <span className="text-gray-400">{filtered.length}건</span>
+              </div>
             </div>
 
             {/* 합계 바 (승인완료 탭에서만) */}
@@ -1085,12 +1109,13 @@ export default function LeaveLedgerClient() {
               ) : (
                 <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
                   <div className="divide-y divide-gray-100 dark:divide-gray-700">
-                    {filtered.map(r => {
+                    {pagedFiltered.map(r => {
                       const author = accounts.find(a => a.id === r.author_id);
                       const pad = (v: string | null) => (v ?? "").padStart(2, "0");
                       const sDate = r.s_yr ? `20${r.s_yr}-${pad(r.s_mo)}-${pad(r.s_dy)}` : "—";
                       const eDate = r.e_yr ? `20${r.e_yr}-${pad(r.e_mo)}-${pad(r.e_dy)}` : "";
                       const period = eDate && eDate !== sDate ? `${sDate} ~ ${eDate}` : sDate;
+                      const createdDateStr = r.created_at ? r.created_at.slice(0, 10) : "";
                       return (
                         <div key={r.id} className="p-4">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1102,7 +1127,9 @@ export default function LeaveLedgerClient() {
                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400">🖨️ {printCountMap[r.id]}회</span>
                               )}
                             </div>
-                            <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap shrink-0 tabular-nums">{sDate}</span>
+                            {createdDateStr && (
+                              <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap shrink-0 tabular-nums">작성 {createdDateStr}</span>
+                            )}
                           </div>
                           <p className="font-medium text-gray-800 dark:text-gray-100 mt-1.5">{period}</p>
                           {r.reason && <p className="text-sm text-gray-600 dark:text-gray-300 mt-0.5 truncate">{r.reason}</p>}
@@ -1145,7 +1172,8 @@ export default function LeaveLedgerClient() {
                     <th className="px-3 py-2 text-left font-medium">문서번호</th>
                     <th className="px-3 py-2 text-left font-medium">유형</th>
                     {showAuthorCol && <th className="px-3 py-2 text-left font-medium">작성자</th>}
-                    <th className="px-3 py-2 text-left font-medium">기간</th>
+                    <th className="px-3 py-2 text-left font-medium">작성일</th>
+                    <th className="px-3 py-2 text-left font-medium">연차기간</th>
                     <th className="px-3 py-2 text-left font-medium">사유</th>
                     <th className="px-3 py-2 text-center font-medium">상태</th>
                     <th className="px-3 py-2 text-center font-medium">작업</th>
@@ -1153,16 +1181,18 @@ export default function LeaveLedgerClient() {
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                   {filtered.length === 0 && (
-                    <tr><td colSpan={showAuthorCol ? 7 : 6} className="text-center py-8 text-gray-400">문서가 없습니다.</td></tr>
+                    <tr><td colSpan={showAuthorCol ? 8 : 7} className="text-center py-8 text-gray-400">문서가 없습니다.</td></tr>
                   )}
-                  {filtered.map(r => {
+                  {pagedFiltered.map(r => {
                     const author = accounts.find(a => a.id === r.author_id);
+                    const createdDateStr = r.created_at ? r.created_at.slice(0, 10) : "—";
                     const period = r.s_yr ? `20${r.s_yr}/${r.s_mo}/${r.s_dy}` : "—";
                     return (
                       <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200">
                         <td className="px-3 py-2 font-mono text-blue-600 dark:text-blue-400">{r.request_no}</td>
                         <td className="px-3 py-2">{r.leave_type}</td>
                         {showAuthorCol && <td className="px-3 py-2">{author?.username ?? "—"}</td>}
+                        <td className="px-3 py-2 tabular-nums text-gray-500 dark:text-gray-400">{createdDateStr}</td>
                         <td className="px-3 py-2">{period}</td>
                         <td className="px-3 py-2 max-w-[120px] truncate">{r.reason ?? "—"}</td>
                         <td className="px-3 py-2 text-center">
@@ -1207,6 +1237,25 @@ export default function LeaveLedgerClient() {
                 </tbody>
               </table>
             </div>
+            )}
+
+            {/* 페이지네이션 */}
+            {filtered.length > 0 && (
+              <div className="flex items-center justify-end gap-2 text-xs">
+                {totalPages > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button onClick={() => setPage(1)} disabled={page === 1}
+                      className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">«</button>
+                    <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
+                      className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">‹</button>
+                    <span className="px-2 text-gray-600 dark:text-gray-300">{page} / {totalPages}</span>
+                    <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+                      className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">›</button>
+                    <button onClick={() => setPage(totalPages)} disabled={page === totalPages}
+                      className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-700">»</button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}
