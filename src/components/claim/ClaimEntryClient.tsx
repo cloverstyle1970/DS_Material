@@ -13,6 +13,7 @@ import { isRepairMaterial, isTkMaterial, TK_TEXT_CLASS } from "@/lib/material-st
 import { PhotoIconBtn } from "@/components/ui/PhotoIconBtn";
 import { getMaterialManagers, setMaterialManagerIds, type MaterialManager } from "@/lib/material-managers";
 import { isAdmin } from "@/context/AuthContext";
+import SiteAutocompleteInput from "@/components/common/SiteAutocompleteInput";
 
 const DEFAULT_ROW_COUNT = 1;
 
@@ -1175,9 +1176,13 @@ export default function ClaimEntryClient() {
               <input type="date" value={histTo} onChange={e => setHistTo(e.target.value)}
                 className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-400" />
             </div>
-            <input type="text" value={histSiteFilter} onChange={e => { setHistSiteFilter(e.target.value); setHistPage(1); }}
+            <SiteAutocompleteInput
+              value={histSiteFilter}
+              onChange={v => { setHistSiteFilter(v); setHistPage(1); }}
+              onSelect={v => { setHistSiteFilter(v); setHistPage(1); }}
               placeholder="현장 검색"
-              className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-400 w-32" />
+              className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-400 w-32"
+            />
             <button type="button" onClick={() => void loadHistory(histFrom, histTo)} disabled={histLoading}
               className="px-3 py-1 text-xs rounded bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50">
               {histLoading ? "조회 중..." : "조회"}
