@@ -82,15 +82,13 @@ function toAmount(v: CellValue): number {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
-/** 숫자면 반올림 정수, 문자면 원본 텍스트 그대로 반환 */
+/** 숫자 셀(number 타입)이면 반올림 정수, 텍스트 셀(string 타입)이면 원본 그대로 반환 */
 function toAmountOrText(v: CellValue): number | string {
   if (v == null || v === "") return 0;
   if (typeof v === "number") return Math.round(v);
+  // XLSX 가 string 으로 반환 = 엑셀에서 텍스트 셀 → 원본 그대로
   const str = String(v).trim();
-  const cleaned = str.replace(/[,\s]/g, "").replace(/[^\d.-]/g, "");
-  if (!cleaned) return str;
-  const n = Number(cleaned);
-  return Number.isFinite(n) ? Math.round(n) : str;
+  return str || 0;
 }
 
 const START_MARKER_A = /^no\.?$/i;                // "no." 가 있으면 명세서 시작
