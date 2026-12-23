@@ -77,6 +77,9 @@ export default function QuoteRequestsListClient() {
   const [siteList, setSiteList] = useState<string[]>([]);
   const [siteDropOpen, setSiteDropOpen] = useState(false);
   const siteInputRef = useRef<HTMLInputElement>(null);
+  // 신청자 자동완성 검색
+  const [requesterQuery, setRequesterQuery] = useState("");
+  const [requesterDropOpen, setRequesterDropOpen] = useState(false);
   // DS/TK 토글: "DS" = DS 견적요청, "TK" = TK 견적요청, "전체" = 무조건
   const [matType, setMatType] = useState<"전체" | "DS" | "TK">("전체");
 
@@ -105,30 +108,38 @@ export default function QuoteRequestsListClient() {
       });
   }, []);
 
-  // 1단계: 검색어 + 현장 + TK/DS 토글 적용 (상태 필터는 별개)
+  // 1단계: 검색어 + 현장 + 신청자 + TK/DS 토글 적용 (상태 필터는 별개)
   const searchFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const sq = siteQuery.trim().toLowerCase();
+    const rq = requesterQuery.trim().toLowerCase();
     return list.filter(r => {
       if (matType === "TK" && r.mat_type !== "TK") return false;
       if (matType === "DS" && r.mat_type === "TK") return false;
       if (sq && !(r.site_name ?? "").toLowerCase().includes(sq)) return false;
+      if (rq && !(r.requester_name ?? "").toLowerCase().includes(rq)) return false;
       if (q) {
         const hay = [
           r.request_no, r.elevator_name, r.work_title,
-          r.requester_name, r.requester_dept,
         ].filter(Boolean).join(" ").toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [list, query, siteQuery, matType]);
+  }, [list, query, siteQuery, requesterQuery, matType]);
 
   const siteSuggestions = useMemo(() => {
     const q = siteQuery.trim().toLowerCase();
     if (!q) return siteList.slice(0, 15);
     return siteList.filter(s => s.toLowerCase().includes(q)).slice(0, 15);
   }, [siteQuery, siteList]);
+
+  const requesterSuggestions = useMemo(() => {
+    const names = Array.from(new Set(list.map(r => r.requester_name).filter((n): n is string => !!n))).sort();
+    const q = requesterQuery.trim().toLowerCase();
+    if (!q) return names.slice(0, 15);
+    return names.filter(n => n.toLowerCase().includes(q)).slice(0, 15);
+  }, [requesterQuery, list]);
 
   // 2단계: 상태 필터 — 상태별 카운트는 searchFiltered 기준
   const filtered = useMemo(
@@ -222,9 +233,34 @@ export default function QuoteRequestsListClient() {
               </ul>
             )}
           </div>
+          <div className="relative">
+            <input
+              type="text"
+              value={requesterQuery}
+              onChange={e => { setRequesterQuery(e.target.value); setRequesterDropOpen(true); }}
+              onFocus={() => setRequesterDropOpen(true)}
+              onBlur={() => setTimeout(() => setRequesterDropOpen(false), 150)}
+              placeholder="신청자 검색"
+              className="px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 placeholder:font-normal w-28"
+            />
+            {requesterDropOpen && requesterSuggestions.length > 0 && (
+              <ul className="absolute left-0 top-full mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-xl max-h-56 overflow-y-auto w-36 min-w-full">
+                {requesterSuggestions.map(n => (
+                  <li key={n}>
+                    <button
+                      type="button"
+                      onMouseDown={e => e.preventDefault()}
+                      onClick={() => { setRequesterQuery(n); setRequesterDropOpen(false); }}
+                      className="w-full text-left px-3 py-2 text-xs text-gray-800 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-700 dark:hover:text-blue-300 transition-colors truncate"
+                    >{n}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <input type="text" value={query} onChange={e => setQuery(e.target.value)}
-            placeholder="신청자·작업명·요청번호 검색"
-            className="px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 placeholder:font-normal w-48" />
+            placeholder="작업명·요청번호 검색"
+            className="px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 placeholder:font-normal w-40" />
           <div className="flex rounded-lg overflow-hidden border border-gray-300 dark:border-gray-600">
             {(["전체", "DS", "TK"] as const).map(t => (
               <button key={t} type="button" onClick={() => setMatType(t)}
