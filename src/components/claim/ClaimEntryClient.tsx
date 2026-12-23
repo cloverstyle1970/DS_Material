@@ -13,7 +13,6 @@ import { isRepairMaterial, isTkMaterial, TK_TEXT_CLASS } from "@/lib/material-st
 import { PhotoIconBtn } from "@/components/ui/PhotoIconBtn";
 import { getMaterialManagers, setMaterialManagerIds, type MaterialManager } from "@/lib/material-managers";
 import { isAdmin } from "@/context/AuthContext";
-import SiteAutocompleteInput from "@/components/common/SiteAutocompleteInput";
 
 const DEFAULT_ROW_COUNT = 1;
 
@@ -154,6 +153,8 @@ export default function ClaimEntryClient() {
   const [histFrom, setHistFrom]   = useState(oneMonthAgo);
   const [histTo, setHistTo]       = useState(todayStr);
   const [histSiteFilter, setHistSiteFilter] = useState("");
+  const [histSiteList, setHistSiteList] = useState<string[]>([]);
+  const [histSiteDropOpen, setHistSiteDropOpen] = useState(false);
   const [histPage, setHistPage]   = useState(1);
   const HIST_PAGE_SIZE = 10;
 
@@ -299,6 +300,13 @@ export default function ClaimEntryClient() {
   }
 
   useEffect(() => { void loadHistory(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [user?.id]);
+
+  useEffect(() => {
+    supabase.from("managed_sites").select("site_name").order("site_name")
+      .then(({ data }) => {
+        setHistSiteList(((data ?? []) as { site_name: string }[]).map(d => d.site_name).filter(Boolean));
+      });
+  }, []);
 
   // 현장 변경 시 호기 + 계약구분 확인 → FM 자동 모드 권유
   useEffect(() => {
@@ -1176,13 +1184,34 @@ export default function ClaimEntryClient() {
               <input type="date" value={histTo} onChange={e => setHistTo(e.target.value)}
                 className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-400" />
             </div>
-            <SiteAutocompleteInput
-              value={histSiteFilter}
-              onChange={v => { setHistSiteFilter(v); setHistPage(1); }}
-              onSelect={v => { setHistSiteFilter(v); setHistPage(1); }}
-              placeholder="현장 검색"
-              className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-400 w-32"
-            />
+            <div className="relative">
+              <input
+                type="text"
+                value={histSiteFilter}
+                onChange={e => { setHistSiteFilter(e.target.value); setHistSiteDropOpen(true); setHistPage(1); }}
+                onFocus={() => setHistSiteDropOpen(true)}
+                onBlur={() => setTimeout(() => setHistSiteDropOpen(false), 150)}
+                placeholder="현장 검색"
+                className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-400 w-32"
+              />
+              {histSiteDropOpen && (() => {
+                const q = histSiteFilter.trim().toLowerCase();
+                const sugg = q ? histSiteList.filter(s => s.toLowerCase().includes(q)).slice(0, 15) : histSiteList.slice(0, 15);
+                return sugg.length > 0 ? (
+                  <ul className="absolute left-0 top-full mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-xl max-h-56 overflow-y-auto w-48 min-w-full">
+                    {sugg.map(s => (
+                      <li key={s}>
+                        <button type="button"
+                          onMouseDown={e => e.preventDefault()}
+                          onClick={() => { setHistSiteFilter(s); setHistSiteDropOpen(false); setHistPage(1); }}
+                          className="w-full text-left px-3 py-2 text-xs text-gray-800 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-700 dark:hover:text-blue-300 transition-colors truncate"
+                        >{s}</button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null;
+              })()}
+            </div>
             <button type="button" onClick={() => void loadHistory(histFrom, histTo)} disabled={histLoading}
               className="px-3 py-1 text-xs rounded bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50">
               {histLoading ? "조회 중..." : "조회"}
