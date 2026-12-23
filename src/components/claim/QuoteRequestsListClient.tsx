@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth, isAdmin, hasMenuPermission } from "@/context/AuthContext";
 import { useTabs, MAX_TABS } from "@/context/TabsContext";
@@ -9,7 +9,6 @@ import { supabase } from "@/lib/supabase";
 import { visibleUserIds } from "@/lib/crew";
 import { fmtNum } from "@/lib/format";
 import { TK_TEXT_CLASS } from "@/lib/material-style";
-import SiteAutocompleteInput from "@/components/common/SiteAutocompleteInput";
 
 interface QuoteRequest {
   id: number;
@@ -75,6 +74,9 @@ export default function QuoteRequestsListClient() {
   const [query, setQuery] = useState("");
   // 현장 자동완성 검색
   const [siteQuery, setSiteQuery] = useState("");
+  const [siteList, setSiteList] = useState<string[]>([]);
+  const [siteDropOpen, setSiteDropOpen] = useState(false);
+  const siteInputRef = useRef<HTMLInputElement>(null);
   // DS/TK 토글: "DS" = DS 견적요청, "TK" = TK 견적요청, "전체" = 무조건
   const [matType, setMatType] = useState<"전체" | "DS" | "TK">("전체");
 
@@ -96,6 +98,13 @@ export default function QuoteRequestsListClient() {
   // 탭 비활성 → 활성 전환 시점에 목록 새로고침 (상태·검색 입력은 보존)
   useReloadOnActivate(() => { void load(); });
 
+  useEffect(() => {
+    supabase.from("managed_sites").select("site_name").order("site_name")
+      .then(({ data }) => {
+        setSiteList(((data ?? []) as { site_name: string }[]).map(d => d.site_name).filter(Boolean));
+      });
+  }, []);
+
   // 1단계: 검색어 + 현장 + TK/DS 토글 적용 (상태 필터는 별개)
   const searchFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -114,6 +123,12 @@ export default function QuoteRequestsListClient() {
       return true;
     });
   }, [list, query, siteQuery, matType]);
+
+  const siteSuggestions = useMemo(() => {
+    const q = siteQuery.trim().toLowerCase();
+    if (!q) return siteList.slice(0, 15);
+    return siteList.filter(s => s.toLowerCase().includes(q)).slice(0, 15);
+  }, [siteQuery, siteList]);
 
   // 2단계: 상태 필터 — 상태별 카운트는 searchFiltered 기준
   const filtered = useMemo(
@@ -179,13 +194,34 @@ export default function QuoteRequestsListClient() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <SiteAutocompleteInput
-            value={siteQuery}
-            onChange={setSiteQuery}
-            onSelect={setSiteQuery}
-            placeholder="현장 검색"
-            className="px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 placeholder:font-normal w-36"
-          />
+          <div className="relative">
+            <input
+              ref={siteInputRef}
+              type="text"
+              value={siteQuery}
+              onChange={e => { setSiteQuery(e.target.value); setSiteDropOpen(true); }}
+              onFocus={() => setSiteDropOpen(true)}
+              onBlur={() => setTimeout(() => setSiteDropOpen(false), 150)}
+              placeholder="현장 검색"
+              className="px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 placeholder:font-normal w-36"
+            />
+            {siteDropOpen && siteSuggestions.length > 0 && (
+              <ul className="absolute left-0 top-full mt-1 z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-xl max-h-56 overflow-y-auto w-48 min-w-full">
+                {siteSuggestions.map(s => (
+                  <li key={s}>
+                    <button
+                      type="button"
+                      onMouseDown={e => e.preventDefault()}
+                      onClick={() => { setSiteQuery(s); setSiteDropOpen(false); }}
+                      className="w-full text-left px-3 py-2 text-xs text-gray-800 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-700 dark:hover:text-blue-300 transition-colors truncate"
+                    >
+                      {s}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <input type="text" value={query} onChange={e => setQuery(e.target.value)}
             placeholder="신청자·작업명·요청번호 검색"
             className="px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 focus:outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 placeholder:font-normal w-48" />
