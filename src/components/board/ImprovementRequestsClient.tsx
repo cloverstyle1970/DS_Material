@@ -47,18 +47,21 @@ export default function ImprovementRequestsClient() {
 
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Status | "전체">("전체");
 
   const [openId, setOpenId] = useState<number | "new" | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     const { data, error } = await supabase
       .from("improvement_requests")
       .select(SELECT_COLS)
       .order("created_at", { ascending: false });
     if (error) {
       console.error(error);
+      setLoadError(error.message);
       setRows([]);
     } else {
       setRows((data ?? []) as unknown as Row[]);
@@ -106,6 +109,11 @@ export default function ImprovementRequestsClient() {
           </div>
 
           {/* 목록 */}
+          {loadError && (
+            <div className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
+              데이터 조회 오류: {loadError}
+            </div>
+          )}
           {loading ? (
             <div className="text-sm text-gray-500 py-12 text-center">불러오는 중...</div>
           ) : filtered.length === 0 ? (
